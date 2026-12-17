@@ -38,8 +38,13 @@ eksi degerler sessizce girebilirdi.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from src.config import SHIELD_MAX_CARRY
+from src.systems import charms
+
+if TYPE_CHECKING:
+    from src.systems.save import SaveData
 
 ARROW = "arrow"
 BOMB = "bomb"
@@ -64,7 +69,9 @@ MAX_CARRY = 9
 _CARRY_LIMITS: dict[str, int] = {SHIELD: SHIELD_MAX_CARRY}
 
 
-def max_carry(key: str) -> int:
+def max_carry(key: str, save_data: SaveData | None = None) -> int:
+    if key == ARROW and save_data is not None:
+        return MAX_CARRY + charms.extra_arrows(getattr(save_data, "charms", ()))
     return _CARRY_LIMITS.get(key, MAX_CARRY)
 
 SELECTED_KEY = "consumable_selected"
@@ -133,14 +140,14 @@ def add(save_data, key: str, amount: int = 1) -> int:
     if save_data is None or (key not in CONSUMABLES and key not in PASSIVE):
         return 0
     bag = _bag(save_data)
-    total = min(max_carry(key), count(save_data, key) + max(0, amount))
+    total = min(max_carry(key, save_data), count(save_data, key) + max(0, amount))
     bag[key] = total
     return total
 
 
 def full(save_data, key: str) -> bool:
     """Canta bu esyadan dolu mu? Dukkan satmadan once soruyor."""
-    return count(save_data, key) >= max_carry(key)
+    return count(save_data, key) >= max_carry(key, save_data)
 
 
 def spend(save_data, key: str) -> bool:

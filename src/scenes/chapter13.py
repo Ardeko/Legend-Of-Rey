@@ -32,6 +32,7 @@ import math
 
 import pygame
 
+from src.systems import secrets as secret_ledger
 from src.art import lighting, palette
 from src.config import (
     LEVER_REACH, NECKLACE_LIGHT_RADIUS, TILE_SIZE,
@@ -470,8 +471,25 @@ class Chapter13Scene(PlayScene):
             self.scenes.push(cine.CageCinematic, character=self.character)
         elif room == "isaret":
             self.scenes.push(cine.MarkCinematic, character=self.character)
+            self._last_mark()
         elif room == "zindan":
             self.scenes.push(cine.GaolerCinematic, character=self.character)
+
+    def _last_mark(self) -> None:
+        """Cemo'nun Isaretleri'nin son adimi (Faz 4).
+
+        Yol boyu bes isaretin hepsi bulunduysa oyuncu burada anliyor: o
+        isaretler RASTGELE degildi, kardesi ona yaziyordu. Replik ara
+        sahneden SONRA okunur (kuyruk; sahne ustteyken akmiyor).
+        """
+        from src.systems import quests
+        trail = sum(quests.is_done(self.save_data, "cemo_marks", step)
+                    for step in ("b3", "b5", "b7", "b9", "b11"))
+        if not self.quest_step("cemo_marks", "b13"):
+            return
+        if trail == 5:
+            self.say_player("line.quest_marks_all_rey",
+                            "line.quest_marks_all_ardo")
 
     # --- Sandik ve cikis -----------------------------------------------------
     def _update_chests(self) -> None:
@@ -482,7 +500,7 @@ class Chapter13Scene(PlayScene):
             if not chest.rect.colliderect(self.player.body.rect):
                 continue
             chest.open()
-            self.earned_gold += chest.gold
+            self.award_gold(chest.gold)
             self.secret_found = True
             self.pickup_juice(gold=True)
 
@@ -509,9 +527,7 @@ class Chapter13Scene(PlayScene):
         if data is not None:
             data.chapter = 13
             data.chapter_name = "chapter.cemo"
-            data.playtime_frames += self.frames
-            data.best_combo = max(data.best_combo, self.player.combo.best)
-            data.secrets_found += result.secrets_found
+            secret_ledger.record(data, 13, result.secrets_found)
         from src.scenes.chapter14 import Chapter14Scene
         self.scenes.push(
             ChapterEndScene, result=result,
@@ -521,7 +537,8 @@ class Chapter13Scene(PlayScene):
 
     # --- Cizim ---------------------------------------------------------------
     def draw_background(self, surface: pygame.Surface, offset) -> None:
-        cave_backdrop.draw(surface, offset, self.game.frame, self.depth)
+        cave_backdrop.draw(surface, offset, self.game.frame, self.depth,
+                           chapter=13)
         if self.room == "kafes":
             self._draw_cage(surface, offset)
 

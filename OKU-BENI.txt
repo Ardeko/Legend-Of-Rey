@@ -1,9 +1,13 @@
 LEGEND OF REY — test sürümü
-Ardeko Studios · 26.09.2026-r2 · Windows x64
+Ardeko Studios · sürüm x · 17.12.2026 · Windows x64
 
-Güncel paket: LegendOfRey-Windows-x64-2026-09-26-r2.zip
-Ana menünün sağ altındaki sürüm: 2026.09.26-r2.
-Bu sürüm özel çizilmiş LEGEND OF REY başlığını ve önceki güncellemeleri içerir.
+Güncel paket: LegendOfRey-Windows-x64-x.zip
+Ana menünün sağ altındaki sürüm: x · 2026.12.17.
+Yeni: karakteri seçtikten sonra "Nasıl görünmek istersin?" ekranı.
+Rey'in 2, Ardo'nun 3 görünüşü var; sonradan Ayarlar > KARAKTER'den
+değiştirilebilir.
+
+BU SÜRÜMDE MÜZİK YOK. Ses efektleri çalışıyor.
 
 ═══════════════════════════════════════════════════════════════
 NASIL ÇALIŞTIRILIR
@@ -114,8 +118,8 @@ BİLDİĞİMİZ EKSİKLER — bunları yazmana gerek yok
 • Rey, Ardo, Cemo, Jet ve Kalachev'in portresi çizilmiş durumda.
   Öteki karakterler kod üretimi.
 
-• Kayıtlı kaçınma/vuruş efektleri ve müzik exe'ye dahildir.
-  Diğer efektlerin bir kısmı oyun tarafından üretilir.
+• Kayıtlı kaçınma/vuruş efektleri exe'ye dahildir; diğer efektlerin
+  bir kısmı oyun tarafından üretilir. Müzik bu sürümde yok.
 
 • Denge ayarları ham. "Şu düşman çok zor / çok kolay" demen
   bizim için değerli ama bir hata değil.

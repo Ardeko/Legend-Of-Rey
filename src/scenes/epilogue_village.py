@@ -411,6 +411,11 @@ class EpilogueVillageScene(PlayScene):
             left, right, base = self.drawing_origin()
             epilogue_render.draw_chalk_drawing(surface, left - ox, right - ox,
                                                base - oy, self.drawing)
+            if self.drawing >= 1.0:
+                epilogue_render.draw_drawing_extras(
+                    surface, left - ox, right - ox, base - oy,
+                    trail=self.homecoming.cemo_trail,
+                    bird=self.homecoming.wooden_bird)
 
     def draw_foreground(self, surface, offset) -> None:
         start, width = SCAR_TILES

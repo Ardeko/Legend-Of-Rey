@@ -4,3 +4,8 @@ pygame-ce>=2.5.0
 # CLAUDE.md 4 uyarinca ek bagimlilik izne tabidir - numpy kullanici
 # onayiyla eklendi (parcacik, isik, tilemap ve palet islemleri icin).
 numpy>=1.26
+
+# GPU sunum katmani (post-process shader'lari). Arda 16.12.2026'da onayladi
+# ("moderngl'i de ekle"). Opsiyonel calisir: import ya da GL baglami
+# basarisiz olursa oyun yazilim yoluna (pygame.transform.scale) doner.
+moderngl>=5.12

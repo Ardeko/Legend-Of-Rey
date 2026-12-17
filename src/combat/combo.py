@@ -254,6 +254,8 @@ class ComboCounter:
     frames_since_hit: int = 0
     best: int = 0
     _crossed: set[int] = field(default_factory=set)
+    # Zincir Halkasi (Faz 4): koparken korunan oran. 0 = eski kural.
+    keep_ratio: float = 0.0
 
     def register_hit(self) -> list[int]:
         """Bir vurus kaydeder, bu vurusla asilan esikleri doner."""
@@ -280,9 +282,16 @@ class ComboCounter:
         return False
 
     def reset(self) -> None:
-        self.count = 0
+        """Sayac koptu. Zincir Halkasi takiliysa sifira degil, YARIYA iner.
+
+        Halka takiliyken sessizlik 90 karede bir yariya indirir (10 -> 5
+        -> 2 -> 1 -> 0): combo yine soner, ama tek darbe her seyi silmez.
+        Esikler yeniden asilabilsin diye `_crossed` kalan sayiya kirpiliyor.
+        """
+        kept = int(self.count * self.keep_ratio)
+        self.count = kept
         self.frames_since_hit = 0
-        self._crossed.clear()
+        self._crossed = {mark for mark in self._crossed if mark <= kept}
 
     @property
     def gold_multiplier(self) -> float:

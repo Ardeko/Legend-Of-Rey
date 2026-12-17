@@ -214,6 +214,31 @@ def draw_door(surface: pygame.Surface, centre_x: int, ground_y: int,
     return left, left + door_w
 
 
+# Yan gorev karsiliklari (Faz 4). Resim bittikten SONRA cizilir - ana
+# resmin sirasi ve `STROKE_COUNT` degismesin.
+#   Isaret izi: Cemo yol boyu biraktigi bes isareti alta, kucuk, dizmis.
+#   Tahta kus: Ardo'nun ates baslarinda oydugu kus, Cemo'nun basinin ustunde.
+TRAIL_MARK = [(0, 0, 1, 1), (1, 1, 1, 1), (2, 0, 1, 1)]
+TRAIL_STEP = 5
+BIRD_FIGURE = [(0, -12, 2, 1), (2, -11, 2, 1), (4, -12, 2, 1), (3, -10, 1, 1)]
+
+
+def draw_drawing_extras(surface: pygame.Surface, left_x: int, right_x: int,
+                        base_y: int, scale: int = 1, trail: bool = False,
+                        bird: bool = False) -> None:
+    chalk = palette.color("bone")
+    if trail:
+        for index in range(5):
+            for dx, dy, w, h in TRAIL_MARK:
+                surface.fill(chalk, (left_x + (index * TRAIL_STEP + dx) * scale,
+                                     base_y + (2 + dy) * scale,
+                                     w * scale, h * scale))
+    if bird:
+        for dx, dy, w, h in BIRD_FIGURE:
+            surface.fill(chalk, (right_x + dx * scale, base_y + dy * scale,
+                                 w * scale, h * scale))
+
+
 def draw_chalk_drawing(surface: pygame.Surface, left_x: int, right_x: int,
                        base_y: int, progress: float, scale: int = 1) -> None:
     """Resmi `progress` (0..1) kadar ciz - cizgiler sirayla beliriyor.

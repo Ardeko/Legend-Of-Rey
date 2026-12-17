@@ -130,7 +130,7 @@ class Commander(Enemy):
             return
         self.summoned += 1
         enemy.aware = True
-        self.scene.enemies.append(enemy)
+        self.summon_minion(enemy)
         self.scene.particles.burst(target[0], target[1] - 8, 14,
                                    path="violet", speed=(0.6, 2.2))
         self.scene.game.play_sound("rift_open")

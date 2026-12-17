@@ -195,6 +195,9 @@ class HomecomingFireCinematic(StagedScene):
         base = WALL_GROUND_Y - epilogue_render.DRAWING_LIFT * scale
         epilogue_render.draw_chalk_drawing(surface, left, right, base, 1.0,
                                            scale=scale)
+        epilogue_render.draw_drawing_extras(
+            surface, left, right, base, scale=scale,
+            trail=self.homecoming.cemo_trail, bird=self.homecoming.wooden_bird)
         credits.draw(surface, self.credit_scroll, self.credit_lines,
                      CREDITS_X)
 

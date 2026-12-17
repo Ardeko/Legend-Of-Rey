@@ -19,6 +19,7 @@
     "settings_hint": "Görüntü, ses ve erişilebilirlik",
     "quit": "ÇIKIŞ",
     "restored_from_backup": "Ana kayıt okunamadı, yedekten dönüldü.",
+    "progress_saved": "İlerleme kaydedildi",
     "overwrite_warning": "Mevcut kaydın silinecek.",
     "overwrite_confirm": "YİNE DE BAŞLA"
   },
@@ -43,7 +44,8 @@
     "status": "Bölüm {chapter} · Yankı {dots} · {gold} altın",
     "quit_failed": "Kaydedilemedi. Tekrar dene.",
     "skills": "YETENEKLER",
-    "skill_points": "Harcanacak yetenek puanı: {count}"
+    "skill_points": "Harcanacak yetenek puanı: {count}",
+    "quests": "GÖREVLER"
   },
   "character": {
     "heading": "KİMİ OYNAYACAKSIN?",
@@ -81,6 +83,7 @@
     "tab_display": "GÖRÜNTÜ",
     "tab_audio": "SES",
     "tab_gameplay": "OYNANIŞ",
+    "tab_character": "KARAKTER",
     "fullscreen": "Tam ekran",
     "fullscreen_windowed": "Pencere",
     "fullscreen_on": "Tam ekran",
@@ -92,7 +95,7 @@
     "screen_shake": "Ekran sarsıntısı",
     "screen_shake_low": "Az",
     "screen_shake_normal": "Normal",
-    "screen_shake_note": "Mide bulantısı yaşıyorsan kapatabilirsin.",
+    "screen_shake_note": "Kapatınca darbe anındaki renk kayması da kapanır.",
     "colorblind": "Renk körü modu",
     "colorblind_none": "Yok",
     "colorblind_prot": "Protanopi",
@@ -101,6 +104,7 @@
     "ui_scale": "Arayüz boyutu",
     "ui_scale_normal": "Normal",
     "ui_scale_large": "Büyük",
+    "ui_scale_note": "Büyük: can, bildirim, ipucu kartı ve tuş kapakları iki kat.",
     "brightness": "Parlaklık",
     "brightness_note": "Oyun karanlık - ekranına göre ayarla.",
     "volume_master": "Ana ses",
@@ -119,9 +123,14 @@
     "enemy_speed": "Düşman hızı",
     "echo_penalty": "Yankı cezası",
     "echo_penalty_note": "Kapalıysa ölünce Yankı kademesi düşmez.",
+    "echo_key": "Yankı tuşu",
+    "echo_key_hold": "Basılı tut",
+    "echo_key_toggle": "Aç / kapa",
+    "echo_key_note": "Aç/kapa: bir bas açılır, bir daha bas kapanır.",
     "auto_combo": "Otomatik combo",
     "auto_combo_note": "Açıkken tek tuşla zincir devam eder.",
     "damage_numbers": "Hasar sayıları",
+    "damage_numbers_note": "Açıkken vuruşun değeri vurulanın üstünde görünür.",
     "rumble": "Kol titreşimi",
     "postfx": "Atmosfer katmanı",
     "postfx_low": "Hafif",
@@ -138,7 +147,18 @@
     "horror_off": "Kapalı",
     "horror_note": "Azaltılmış: şok kalır, ani ses gider. Kapalı: hikâye aynı.",
     "flash_limit": "Parlama sınırı",
-    "flash_limit_note": "Ani parlamayı kaldırır. Olaylar aynen yaşanır."
+    "flash_limit_note": "Ani parlamayı kaldırır. Olaylar aynen yaşanır.",
+    "gpu": "GPU ile çizim",
+    "gpu_note": "Destek yoksa oyun yazılımla devam eder.",
+    "gpu_fallback": "GPU kullanılamıyor. Yazılımla devam ediliyor.",
+    "gpu_bloom": "GPU ışıması",
+    "gpu_bloom_note": "Kapalıyken atmosfer ayarına göre yazılım ışıması çalışır.",
+    "crt": "CRT tarama çizgileri",
+    "crt_soft": "Yumuşak",
+    "crt_note": "GPU açıkken piksel satırlarının altını hafifçe karartır.",
+    "skin_rey": "Rey'in görünüşü",
+    "skin_ardo": "Ardo'nun görünüşü",
+    "skin_note": "Yoldaş ve ara sahneler de bu görünüşle çizilir."
   },
   "ability": {
     "sword": "KILIÇ  ·  [{key}] ile saldır",
@@ -625,7 +645,30 @@
     "epi_cemo_voices": "Rey, kafandaki sesler hâlâ konuşuyor mu?",
     "epi_rey_fire": "Hayır. Kafamın içi sessiz. Ama etrafım çok gürültülü.",
     "epi_cemo_leaving": "Ardo, yine gidecek misin?",
-    "epi_ardo_fire": "Yol bekler. Bu ateş de beklerse... dönerim."
+    "epi_ardo_fire": "Yol bekler. Bu ateş de beklerse... dönerim.",
+    "quest_mark_rey": "Cemo'nun işareti. Buradan geçmiş.",
+    "quest_mark_ardo": "Küçük bir el kazımış. Derin, aceleyle.",
+    "quest_stub_rey": "Biri bunu sonuna kadar yakmış.",
+    "quest_stub_ardo": "Mum kütüğü. Sahibi geri dönmemiş.",
+    "quest_stub_given_rey": "Bekçi kütüğü tabağına koydu. Yeniden yandı.",
+    "quest_stub_given_ardo": "Aldı. Hiç konuşmadan yaktı.",
+    "quest_stash_rey": "Bir pelerin, bir not: \"Ödendi.\"",
+    "quest_stash_ardo": "Pelerinini bırakmış. Notta tek kelime: \"Ödendi.\" Efe...",
+    "quest_fire_rey": "Biraz otur. Ses de susuyor burada.",
+    "quest_fire_ardo": "Tahtayı biraz daha oydum. Kanadı çıktı.",
+    "quest_fires_done_rey": "Dört ateş. Hiçbiri yalnız yanmadı.",
+    "quest_fires_done_ardo": "Bitti. Tahtadan bir kuş. Cemo'ya.",
+    "quest_map_mark_rey": "Haritaya bir şey karaladı. Bakmadan, yürürken.",
+    "quest_map_mark_ardo": "Efe yine çizdi. Gidince görürsün, der.",
+    "quest_map_half_rey": "Öbür yarıyı verdi. Madende bir çarpı var.",
+    "quest_map_half_ardo": "Efe yarısını verdi. Madende bir çarpı. Bizim için.",
+    "quest_marks_all_rey": "Hepsi onundu. Yol boyu bana yazmış.",
+    "quest_marks_all_ardo": "Beş işaret, bir yol. Çocuk akıllı.",
+    "quest_vault_rey": "Muhafız kasası. İki mühür, iki ayrı kilit.",
+    "quest_vault_ardo": "Muhafızların sandığı. Mühürleri birer bilmece.",
+    "quest_vault_watched_rey": "Biri bakıyor. Mühür izlenirken açılmaz.",
+    "quest_vault_watched_ardo": "Gözler üstümde. Sessizce, sonra.",
+    "ch18_kalachev_debt_paid": "Notu buldun demek. Dedim ya Ayı, ödedim. Faizi de o pelerin."
   },
   "combat": {
     "counter": "KARŞI VURUŞ",
@@ -686,6 +729,8 @@
     "taken": "alındı",
     "left": "bırakıldı",
     "ghost": "Sessiz geçiş",
+    "lift_bonus": "Kaldırma ödülü",
+    "tidy_bonus": "Az geçiş ödülü",
     "continue": "Devam etmek için onayla",
     "skill_point": "Yetenek puanı"
   },
@@ -721,7 +766,8 @@
     "torch": "Meşale",
     "arrows": "Üç Ok",
     "bomb": "Bomba",
-    "shield": "Eski Kalkan"
+    "shield": "Eski Kalkan",
+    "echo_repair": "Yankı Onarımı"
   },
   "boss": {
     "bloated_one": "ŞİŞMİŞ OLAN",
@@ -737,6 +783,33 @@
     "bloody_whet_desc": "Zincir uzadıkça kılıç keskinleşir.",
     "fener": "FENER  ·  ışık yarıçapı %40 artar, karanlıkta hasar %10 artar",
     "fener_desc": "Karanlığın derinliğinde bile yanan bir ışık.",
+    "quiver": "Derin Sadak",
+    "quiver_desc": "Artık 9 yerine 12 ok taşıyabilirsin.",
+    "first_spark": "İlk Kıvılcım",
+    "first_spark_desc": "Combo sıfırken yakın dövüşte +%15 hasar.",
+    "kestrel": "Kerkenez",
+    "kestrel_desc": "Havadayken yakın dövüşte +%15 hasar.",
+    "iron_knot": "Demir Düğüm",
+    "iron_knot_desc": "Kalkan varken yakın dövüşte +%10 hasar.",
+    "faint_echo": "Kısık Ses",
+    "faint_echo_desc": "Yankı zayıfken yakın dövüşte +%15 hasar.",
+    "last_ember": "Son Köz",
+    "last_ember_desc": "Can %25 ve altındaysa yakından +%20 hasar.",
+    "chain_link": "Zincir Halkası",
+    "chain_link_desc": "Combo kopunca sıfırlanmaz, yarıya iner.",
+    "returning_arrow": "Dönen Ok",
+    "returning_arrow_desc": "Her öldürme bir ok geri verir.",
+    "still_water": "Durgun Su",
+    "still_water_desc": "Vuruşun içinden kaçınınca dünya yavaşlar.",
+    "blood_bond": "Kan Bağı",
+    "blood_bond_desc": "Her öldürme biraz can verir.",
+    "rusted_key": "Paslı Anahtar",
+    "rusted_key_desc": "Bulunmamış bir sır yakınsa titrer.",
+    "ember_wrist": "Kül Bileği",
+    "ember_wrist_desc": "5+ combo'da vuruş düşmanı tutuşturur.",
+    "kalachev_cloak": "Kalachev'in Pelerini",
+    "kalachev_cloak_desc": "Geç fark edilirsin; fark etmeyen sendeler.",
+    "arrow_returned": "Ok geri döndü",
     "unknown": "Bilinmeyen tılsım"
   },
   "skilltree": {
@@ -849,14 +922,29 @@
     "retry": "TEKRAR DENE",
     "main_menu": "ANA MENÜ",
     "resume_at": "Bölüm {room} · öldüğün odanın başından",
+    "resume_start": "Bölüm {room} · bölümün başından",
+    "gold_dropped": "{count} altın düştüğün yerde kaldı",
+    "gold_recovered": "Altınını geri aldın: +{count}",
     "saved": "Kaydedildi"
   },
   "equipment": {
     "heading": "EKİPMAN",
     "equipped": "kuşanılı",
-    "hint": "[▴▾] seç   [Enter] kuşan   [Esc] geri",
-    "stat_line": "{hits} vuruş · {damage} hasar · {frames} kare · itiş {knockback}",
-    "ammo_heading": "SARF MALZEMESİ"
+    "count": "{owned}/{total} silah",
+    "equip_prompt": "[{key}] kuşan",
+    "footer": "[▴▾] seç   [{equip}] kuşan   [{close}] kapat",
+    "ammo_heading": "SARF MALZEMESİ",
+    "ammo_cycle": "[◂▸] değiştir",
+    "stat_speed": "Bitirici hız",
+    "frames": "{frames} kare",
+    "reach": "Menzil +{px}",
+    "desc_fists": "Her zaman elinde. Tek, kısa bir vuruş — silahın yokken son çare.",
+    "desc_sword": "Dengeli üç vuruş. Bitirici ağır ve iptal edilemez — savurmak bir karar.",
+    "desc_dagger": "Hızlı ve kısa. Üç vuruş, kısa toparlanma; kaçınmaya hep yakın.",
+    "desc_axe": "Yavaş ve ağır. İki vuruş; ikincisi en sert darbe, düşmanı savurur.",
+    "desc_whisper": "Yankı'nın sesi bıçak oldu. Bitirici, uzaktakine ulaşan delici bir dalga fırlatır.",
+    "desc_spear": "Uzun ve dar. Düşmanın menzili dışından vurur; bitirici ileri atılır.",
+    "desc_sickle": "Dört vuruşlu geniş yay. Bitirici zinciri iki yana savurur — arkadan gelene cevap."
   },
   "chapter07": {
     "order_hint": "[{key}] Rey'i dar geçitten gönder",
@@ -885,6 +973,7 @@
     "err_last_key": "Bu tuş başka bir eylemin tek tuşu",
     "companion_wait": "Yoldaş: bekle",
     "resonate": "Rezonans",
+    "throw": "Fırlat",
     "switch": "Karakter değiştir"
   },
   "companion": {
@@ -920,7 +1009,13 @@
     "weapon_sickle": "[{key}] son vuruş iki yanı biçer",
     "rig_fast": "[{key}] basılı tut — fren bırakılır, kafes hızlanır",
     "sneak": "{key} basılı tut — uyuyanlar duymaz",
-    "sneak_title": "SESSİZ YÜRÜ"
+    "sneak_title": "SESSİZ YÜRÜ",
+    "foresight": "{key} basılı: darbenin ineceği yeri gör",
+    "foresight_title": "YANKI ÖNSEZİSİ",
+    "echo_moment": "Yankı açıkken darbeden kaç: zaman yavaşlar",
+    "echo_moment_title": "YANKI ANI",
+    "shadow": "Karanlıkta dokunulmaz. Işığa çek, sonra vur.",
+    "shadow_title": "GÖLGE SÜRÜKLENEN"
   },
   "chapter08": {
     "first_crystal": "Kristal kırıldı — ses bir silah",
@@ -1017,10 +1112,91 @@
   },
   "shop": {
     "title_travel": "MUM BEKÇİSİ",
+    "charm": "Tılsım",
+    "save_failed": "Tılsım kaydedilemedi. Altının sende kaldı.",
     "footer": "[{buy}] al   [{leave}] çık",
     "full": "dolu",
     "full_toast": "Çantada yer yok",
+    "echo_whole": "Yankı zaten berrak",
+    "echo_whole_short": "berrak",
     "shield_toast": "Eski Kalkan sırtında: ilk darbeyi karşılar, sonra kırılır.",
-    "refund_toast": "Bekçi eski mallarını geri aldı: +{gold} altın"
+    "refund_toast": "Bekçi eski mallarını geri aldı: +{gold} altın",
+    "shield_desc": "İlk darbeyi karşılar, sonra kırılır.",
+    "torch_desc": "Elde taşınan ışık. Karanlığı geri iter.",
+    "echo_repair_desc": "Bulanık Yankı'yı bir kademe arıtır."
+  },
+  "journal": {
+    "title": "GÖREVLER",
+    "empty": "Henüz bir şey yok. Yol uzun.",
+    "chapter": "Bölüm {chapter}",
+    "progress": "{done}/{total}",
+    "complete": "Tamamlandı",
+    "reward": "Ödül: {reward}",
+    "unknown_step": "???",
+    "back": "Geri",
+    "updated": "Günlük güncellendi"
+  },
+  "quest": {
+    "cemo_marks": {
+      "title": "Cemo'nun İşaretleri",
+      "desc": "Duvarlarda, çocuk boyunda kazınmış işaretler. Gözle görülmüyorlar.",
+      "reward": "Paslı Anahtar",
+      "b3": "Mahzende, mumların arasında",
+      "b5": "Su basmış sarnıçta",
+      "b7": "Dar yarıkta",
+      "b9": "Çan kulesinde",
+      "b11": "Aynaların arasında",
+      "b13": "Son işaret"
+    },
+    "spent_candles": {
+      "title": "Sönmüş Mumlar",
+      "desc": "Ölen maceracıların mum kütükleri. Bekçi onları istiyor.",
+      "reward": "Yetenek puanı · Kül Bileği",
+      "b3": "Mahzendeki kütük",
+      "b7": "Yarıktaki kütük",
+      "b12": "İnişteki kütük",
+      "b16": "Madendeki kütük"
+    },
+    "half_map": {
+      "title": "Haritanın Öbür Yarısı",
+      "desc": "Kampta yarım bir harita. Öbür yarısı onu çizende.",
+      "reward": "Kalachev'in Pelerini",
+      "b5": "Sarnıçta, Kalachev",
+      "b6": "Demir kapıların önünde",
+      "b10": "Asılı köprülerde",
+      "b13": "Zindanda",
+      "b15": "Öbür yarı",
+      "stash": "Zula"
+    },
+    "guard_vaults": {
+      "title": "Muhafız Kasaları",
+      "desc": "Muhafızların mühürlü odaları. Her birinde bir tılsım.",
+      "reward": "Zincir Halkası · Dönen Ok · Durgun Su · Kan Bağı",
+      "b6": "Demir kapıların ardında",
+      "b9": "Çanların altında",
+      "b11": "Aynaların ardında",
+      "b15": "Kozaların arasında"
+    },
+    "roadside_fires": {
+      "title": "Yol Boyu Ateşler",
+      "desc": "Yol boyu yakılmış ateşler. Biraz otur.",
+      "reward": "Yetenek puanı",
+      "b4": "Kampın ateşi",
+      "b8": "Ateş başı",
+      "b12": "İnişin ateşi",
+      "b16": "Madenin ateşi"
+    }
+  },
+  "skin": {
+    "heading": "NASIL GÖRÜNMEK İSTERSİN?",
+    "rey_ai": "Yeni çizim",
+    "rey_ai_note": "Kırmızı pelerin, mavi tunik, tek örgü.",
+    "ardo_ai": "Kürklü",
+    "ardo_ai_note": "Geniş kürk omuzluk, koyu çelik zırh.",
+    "ardo_v1": "Sakallı",
+    "ardo_v1_note": "İlk çizim: dolu sakal, çelik zırh, kahve pelerin.",
+    "classic": "Klasik",
+    "classic_note": "Oyunun ilk hali: kodla çizilmiş pikseller.",
+    "later": "Sonra Ayarlar'daki Karakter sekmesinden değiştirebilirsin."
   }
 }

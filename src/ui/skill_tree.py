@@ -206,6 +206,11 @@ class SkillTreeScene(Scene):
         if not self.tree.unlock(self.save_data, node.key):
             self.game.play_sound("ui_deny")
             return
+        # Hemen diske (11.12.2026): yazilmiyordu, olum retry'i kaydi
+        # yeniden okuyunca acilan yetenek geri aliniyordu. Silah icin ayni
+        # hata ve ayni duzeltme `equipment.py`'de.
+        from src.systems.save import write_save
+        write_save(self.save_data)
         self.flash_key = node.key
         self.flash_frames = UNLOCK_FLASH_FRAMES
         self.game.play_sound("ui_confirm")

@@ -33,6 +33,8 @@ import math
 from enum import Enum, auto
 
 
+import pygame
+
 from src.art import palette
 from src.combat.hitbox import Hitbox, Team, melee_rect
 from src.config import (
@@ -40,11 +42,12 @@ from src.config import (
     INVESTIGATE_REACH, NOISE_RANGE,
     ENEMY_APPROACH_SPEED, ENEMY_LOSE_RANGE, ENEMY_MIN_TELL_FRAMES,
     ENEMY_ORBIT_SPEED, ENEMY_SIGHT_RANGE, ORBIT_RADIUS_MAX, ORBIT_RADIUS_MIN,
-    ORBIT_SLOT_WIDTH, SKILL_AMBUSH_SCALE,
+    ORBIT_SLOT_WIDTH, SKILL_AMBUSH_SCALE, ECHO_EXPOSE_SCALE,
 )
 from src.entities import enemy_navigation
 from src.entities.actor import Actor
-from src.systems import skilltree
+from src.combat import burn
+from src.systems import charms, skilltree
 
 
 class EnemyState(Enum):
@@ -63,6 +66,8 @@ class Enemy(Actor):
 
     team = Team.ENEMY
     iframes_on_hit = 0              # Combo kesilmesin
+    # Kalachev'in Pelerini sendeletemez (boss bu kurali ezer).
+    stagger_immune: bool = False
 
     # --- Alt siniflarin ezdigi degerler ---
     tell_frames: int = 18
@@ -108,6 +113,10 @@ class Enemy(Actor):
 
     def __init__(self, scene, x: float, y: float) -> None:
         super().__init__(scene, x, y)
+        # Denemeler arasi kimlik (tur + dogdugu nokta): olumden sonra
+        # yeniden dogan dusman altin sacmasin (`src/world/gold_cache.py`).
+        self.spawn_key: tuple[str, int, int] | None = (
+            type(self).__name__, int(x), int(y))
         self.state = EnemyState.IDLE
         self.state_frames = 0
         # Dogumdan beri gecen kare - **durumdan bagimsiz**.
@@ -134,6 +143,10 @@ class Enemy(Actor):
         self.heard_x: float | None = None
         self.investigate_frames = 0
         self.aware = False
+        # Yanma (Kul Bilegi tilsimi, `src/combat/burn.py`).
+        self.burn_frames = 0
+        self.burn_next = 0
+        self.burn_source: object = None
         # Izi birakma mesafesi. Varsayilan sabit; B15'in avlanan surusu
         # uzatiyor - bir kez uyanan suru oyuncuyu kolay birakmiyor.
         self.lose_range = ENEMY_LOSE_RANGE
@@ -146,6 +159,13 @@ class Enemy(Actor):
         self._unreachable_frames = 0
         self.speed_scale = float(
             scene.game.settings.get("enemy_speed", 1.0)) if scene else 1.0
+        # Yanki Ani'nin odulu (11.12.2026): Rey bu dusmanin vurusunun
+        # icinden Yanki acikken kacindi. Sayac bitene kadar vuruslar agir.
+        self.exposed_frames = 0
+        # Olunce sikke sacar mi (docs/ekonomi-uretim.md §1). Cagrilmis
+        # dusman sacmaz: uzun bir boss kavgasi altin ciftligi olmasin.
+        # Boss'lar hic sacmaz - odulleri bolum kodunda yazili.
+        self.drops_gold = True
 
     # --- Sorgular -----------------------------------------------------------
     @property
@@ -176,9 +196,15 @@ class Enemy(Actor):
         # vurus agir. Carpan vurus UYGULANMADAN biniyor (oyuncunun savunma
         # carpaniyla ayni gerekce: sonradan duzeltmek olum esigini kaydirir).
         ambush = self._ambushed_by(box)
+        # Kalachev'in Pelerini: fark etmeyen dusman vurulunca sendeler.
+        # "Fark etmedi" darbeden ONCE okunmali - darbe `aware`'i aciyor.
+        unnoticed = self.asleep or not self.aware
         original = box.damage
         if ambush:
             box.damage = max(1, round(box.damage * SKILL_AMBUSH_SCALE))
+        # ACIK (Yanki Ani): Pusu ile ayni desen, carpan once biniyor.
+        if self.exposed_frames > 0:
+            box.damage = max(1, round(box.damage * ECHO_EXPOSE_SCALE))
         try:
             result = super().take_damage(box, direction)
         finally:
@@ -186,6 +212,10 @@ class Enemy(Actor):
         if not result.hit:
             return result
         result.ambush = ambush
+        if (unnoticed and not result.killed and not result.staggered
+                and self._cloak_staggers(box)):
+            self.stagger_frames = self._stagger_length()
+            result.staggered = True
         if result.killed:
             self._set_state(EnemyState.DEAD)
             self.scene.tokens.force_release(self)
@@ -196,6 +226,11 @@ class Enemy(Actor):
             self.on_attack_cancelled()
         self.aware = True
         return result
+
+    def _cloak_staggers(self, box) -> bool:
+        """Vuran Kalachev'in Pelerini'ni takiyor mu? Boss sendelemez."""
+        return (not self.stagger_immune
+                and charms.has(box.owner, charms.KALACHEV_CLOAK))
 
     def _ambushed_by(self, box) -> bool:
         """Bu vurus bir Pusu mu? Sahibi Pusu'yu bilen oyuncu olmali VE
@@ -212,6 +247,17 @@ class Enemy(Actor):
             return True
         dx = owner.body.center_x - self.body.center_x
         return abs(dx) > 2 and (dx > 0) != (self.facing > 0)
+
+    def summon_minion(self, enemy: "Enemy") -> "Enemy":
+        """Bu dusmanin CAGIRDIGI bir dusmani sahneye ekler.
+
+        Tek kapi: cagrilan altin dusurmez. Boss'lar, Komutan ve Bolum 2/3
+        mini-boss'lari ayni satiri ayri ayri yaziyordu.
+        """
+        enemy.drops_gold = False
+        enemy.spawn_key = None
+        self.scene.enemies.append(enemy)
+        return enemy
 
     def on_attack_cancelled(self) -> None:
         """Saldiri yarida kesildi. Alt sinif temizlik yapabilir."""
@@ -252,6 +298,11 @@ class Enemy(Actor):
 
         self.frames += 1
         self.state_frames += 1
+        if self.exposed_frames > 0:
+            self.exposed_frames -= 1
+        burn.update(self)
+        if self.dead:
+            return
         self._update_awareness()
         self._update_reachability()
         self._think()
@@ -512,6 +563,20 @@ class Enemy(Actor):
         on_swing = getattr(self.scene, "on_enemy_attack", None)
         if on_swing:
             on_swing(self)
+
+    def foresight_rect(self) -> pygame.Rect | None:
+        """Onsezi: bu tell'in sonunda acilacak kutu (11.12.2026).
+
+        Yalnizca TABAN yakin dovus saldirisi icin hesaplanabilir - kutu
+        `_spawn_attack`'in actigi `melee_rect`in aynisi. Saldirisini
+        kendisi kuran dusman (ok, patlama, boss) burada `None` doner ve
+        isterse bu metodu kendisi yazar. Yanlis bir yer gostermek hic
+        gostermemekten kotu: Yanki'ya guvenen oyuncu orada vurulur.
+        """
+        if type(self)._spawn_attack is not Enemy._spawn_attack:
+            return None
+        return melee_rect(self.body, self.facing, self.attack_reach,
+                          self.attack_height)
 
     # --- Cizim --------------------------------------------------------------
     def tell_colour(self) -> palette.RGB:

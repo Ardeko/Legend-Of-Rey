@@ -7,7 +7,660 @@ Okuma sırası: **1) `CLAUDE.md`** (bağlayıcı kurallar — anayasa) → **2) 
 dosya** (nerede kaldık) → 3) gerekirse `docs/` altındaki ilgili tasarım
 belgesi.
 
-Son güncelleme: **26.09.2026-r2** (özel menü başlığı ve yeniden derlenen güncel Windows paketi) · Ardeko Studios · Arda Güner
+Son güncelleme: **17.12.2026** (sürüm **x** — exe, müziksiz; r10: görünüş seçimi — Rey 2, Ardo 3 tam set; karakter seçiminden sonra "Nasıl görünmek istersin?" + Ayarlar > KARAKTER; r9: Ardo paltoyla başlıyor — set Codex kotasını bekliyor; kıyafet sistemi iptal; r8: Faz 5 ayarları gerçekten işliyor — otomatik combo, hasar sayıları, arayüz boyutu, ipucu kartı, kol simgeleri; r7: AI kadro, bitirici yaldızı, ara kareler, arayüz ışıması; büyük geçiş — `docs/plan-buyuk-gecis.md`) · Ardeko Studios · Arda Güner
+
+## 17.12.2026-r10 — Görünüş seçimi: "Nasıl görünmek istersin?"
+
+Arda: *"ayarlara bir görünüş seçeneği eklemek ve oyun başında rey ve ardo
+seçtikten sonra nasıl görünmek istersin kısmı yapıp skin seçtirmek isterdim."*
+Plan onaylandı; Arda eski Ardo'nun dahil edilmesini seçti.
+
+**Yeni görsel yok.** Elde zaten tam olan setler seçilebilir oldu.
+
+| Karakter | Görünüş | Kaynak |
+|---|---|---|
+| Rey | **Yeni çizim** (varsayılan) | `assets/sprites/rey*` |
+| Rey | Klasik | prosedürel |
+| Ardo | **Kürklü** (varsayılan) | `assets/sprites/ardo*` |
+| Ardo | Sakallı | ilk AI Ardo (r5). Geçici klasörden `assets/sprites/skins/ardo_v1/` altına taşındı; kaynak sayfalar `assets/source/sprites/heroes/skins/ardo_v1/` |
+| Ardo | Klasik | prosedürel |
+
+**Kod:**
+- `src/art/skins.py` (yeni):
+  - Görünüş tablosu, etkin görünüş ve `generation` sayacı.
+  - Desen `palette.set_mode` ile aynı: görünüş bir çizim ayarı.
+- `sprite_override`:
+  - Kahraman şerit yolu görünüşe göre çözülüyor.
+  - `skin_strips` etkin görünüşe dokunmadan önizleme yapıyor.
+- `Animator._sync_skin`: açık animatörler (oyuncu, yoldaş) ayar değişince kendini yeniliyor.
+- `Game`: açılışta ve ayar değişince görünüşü uyguluyor, ardından `caches.invalidate_all()`.
+- `src/ui/skin_select.py` (yeni):
+  - Karakter seçiminden sonra açılıyor. Seçili kart 3×, canlı: kılıçla bekleme, koşu, üç vuruş.
+  - Gezinme: sol/sağ, kol, fare. Geri tuşu karakter seçimine döner.
+  - Kayıt artık bu ekranın onayında yazılıyor (`character_select.start_new_game`).
+- **Ayarlar > KARAKTER** (yeni 5. sekme):
+  - İki satır ve seçili satırın canlı önizlemesi.
+  - Neden ayrı sekme: panel en fazla 11 satır taşıyor (satır ≥ 14 px). Görüntü ve Oynanış'a eklenince son satırlar alttaki notun üstüne biniyordu. Test ölçtü, ekran görüntüsü de gösterdi.
+- `tests/test_menu.py` güncellendi:
+  - Sekme listesi beş oldu.
+  - Karakter onayından sonra görünüş onayı geliyor.
+
+**Siluet (boşta, Rey / Ardo):**
+
+| | Kürklü | Sakallı | Klasik |
+|---|---|---|---|
+| Rey Yeni çizim | **%32,9** | %17,2 | %20,7 |
+| Rey Klasik | %44,3 | %34,1 | %23,2 |
+
+- Varsayılan çift %22 eşiğinde.
+- Oyuncunun bilerek seçtiği görünüşü içeren çiftler %15'te. Bu, Arda'nın Sakallı için verdiği kararın genelleştirilmiş hali.
+- **Yeni Rey + Klasik Ardo da %20,7 ile %22'nin altında.** Arda'ya bildirildi.
+
+**Testler:**
+- `tests/test_skins.py` yeni: 148 kontrol, hepsi geçti.
+- **Tam süit 93/93**, hiçbir günlükte Traceback yok.
+- Kanıt: `build/testshots/skins/` (`select_*`, `settings_character.png`, `ingame_ardo_*`). Galeri: `1_kahramanlar.png` … `4_bosslar.png`.
+
+**Ardo paltosu** bitince `skins.SKINS["ardo"]`'ya bir satır ekleniyor. Arda'nın "1 ile başlasın" kararı gereği varsayılan o oluyor.
+
+### Sürüm "x" — exe (17.12.2026)
+
+Arda: *"exe yi güncelleyip her şeyi origin main e commitle. sürüm ismi x"*.
+
+- `src/version.py`: `BUILD_ID = "x · 2026.12.17"`. Ana menünün sağ altında görünüyor; `·` fontta var.
+- PyInstaller 6.22.3 `.venv`'e kuruldu. Yalnız derleme aracı, oyunun bağımlılığı değil.
+- Derleme: `python -m PyInstaller "Legend of Rey.spec" --noconfirm --clean` → çıkış 0 (`build/pyinstaller_x.log`).
+- Çıktı:
+  - `dist/Legend of Rey.exe`: 31.647.805 bayt.
+  - `dist/LegendOfRey-Windows-x64-x.zip`: exe + `OKU-BENI.txt` + `READ-ME.txt`, 31.319.424 bayt.
+- Arşiv denetimi (`archive_viewer --list`, yollar ters bölüyle):
+  - 96 `skins\ardo_v1` şeridi, 82 ikon, 16 arka plan, `lang\tr.json`, portreler.
+  - PYZ içinde `src.art.skins`, `src.ui.skin_select`, `src.art.sprite_override`.
+- Duman testi: geçici `LORE_SAVE_DIR`, `SDL_VIDEODRIVER=dummy`. `intro` ve `menu` 15 sn çökmeden çalıştı. Gerçek kayıt klasörüne dokunulmadı (son değişiklik 16.12).
+- **Müzik yok.** Exe eskisinden ~53 MB küçük, çünkü `assets/audio/music/*.mp3` bu makinede yok (git'te de yok, `.gitignore`).
+  - OKU-BENI ve READ-ME bunu açıkça yazıyor.
+  - Düzeltmek için: 9 parçayı `assets/audio/music/` altına koy, yeniden derle.
+- **Palto bu sürümde yok.** Codex işi 19:12'de başlıyor.
+
+## 17.12.2026-r9 — Ardo paltoyla başlıyor, kıyafet sistemi planı
+
+Arda Ardo denemelerine şöyle cevap verdi: *"1 ile başlasın. ama diğerlerini de zırh olarak
+mağaza'dan alabilsin. bu çok mu zor olur? rey'e de böyle seçenekler sunalım.
+mağazada da resimle gösteririz zırhı."*
+
+- **Ardo'nun varsayılan görünüşü deneme 1 olacak** (uzun siyah palto, mavi astar).
+  - Tam set 23 sayfa: B, C, yumruk A/B/C, 4 silah × A/B/C, 6 ara kare.
+  - Prompt'lar `scratchpad/art/coat/` altında (`mk_coat.py`, `q1.txt`). Usta sayfa
+    `ardo_cool1.png`.
+  - Codex kotası 15:23'te doldu, 19:11'de açılıyor. Neon da dolu (~25 saat).
+  - 1. aşama (7 sayfa) 19:12'de otomatik başlayacak şekilde sıraya alındı
+    (`wait_run.sh`).
+  - Sonraki adımlar:
+    - 2. aşama: yumruk B/C, 4 silah × B/C.
+    - 3. aşama: 6 ara kare sayfası.
+    - `GREY_BANDS["ardo"]` gözden geçirilecek; paltoda gri kürk yok.
+    - Önce `--cikti build/` ile içe aktarılacak, siluet testi yapılacak, sonra kurulacak.
+  - **Oyundaki Ardo henüz eski görünüşte.**
+- **Kıyafet sistemi İPTAL.** Arda: *"vazgeçtim çok uzun sürermiş"*.
+  - Maliyet: kıyafet başına 24 sayfa (6 silah × A/B/C/T), Ardo 3 + Rey 3 için ~150 sayfa.
+  - Hiç kod yazılmadı. `docs/plan-kiyafet.md` ileride dönülürse diye döküm olarak duruyor.
+  - Ardo'nun palto görünüşü (yukarıdaki 23 sayfa) bundan ayrı; sırası korunuyor.
+- **Bu bilgisayarda müzik dosyası yok.** `assets/audio/music/*.mp3` gitignore'da;
+  9 parçanın hiçbiri diskte bulunmadı (`find -iname "*.mp3"` boş). Kod sessizce müziksiz
+  çalışıyor (`music.available`). Dosyalar Arda'nın öbür bilgisayarında olabilir.
+
+## 17.12.2026-r8 — Faz 5: menüdeki ölü ayarlar canlandı
+
+Arda: *"codex in limiti 2.10 da gelince devam edersin. o sırada kodda
+senin yapman gereken şey varsa onları tamamla"*. Görsel sırası 14:12'yi
+beklerken `docs/plan-buyuk-gecis.md`'de açık kalan kod satırları
+kapatıldı. Faz 1 #12'de üç ayar menüde duruyor ama hiçbir yerde
+okunmuyordu; #14'te ipucu kartı yanlış cihazın tuşunu gösteriyor ve
+metni kırpıyordu.
+
+- **Otomatik combo** (`Player._carry_chain`): saldırı tuşu **basılı
+  tutulunca** zincir bitiriciye kadar sürüyor. Kuyruk yalnız kuralın
+  izin verdiği fazda alınıyor (`ChainState.request_next`). Öldürücü
+  vuruştan sonra pencere açıksa zincir devam ediyor. Ölçüldü: vuruşlar
+  0/15/32. karelerde başlıyor, her kare basmakla aynı; pencere, hitstop
+  ve kare bütçesi değişmedi. Bitiriciden sonra tutmak yeni zincir
+  başlatmıyor, kaçınma kararı oyuncuda kalıyor. Tek dokunuş yine tek
+  vuruş.
+- **Hasar sayıları** (`src/ui/damage_numbers.py`):
+  - Varsayılan **kapalı**; "düşman can barı yok" kuralı bozulmasın diye
+    kalan canı değil vuruşun değerini gösteriyor.
+  - `PlayScene.on_hit` ile aynı çağrıda doğuyor, hitstop'ta asılı
+    kalıyor.
+  - Renk türü söylüyor: kemik (düz), altın (bitirici), kor (öldürücü),
+    mor (karşı vuruş), kırmızı (oyuncunun yediği).
+  - Aynı hedefe 8 kare içinde gelen vuruşlar toplanıyor; en fazla 24
+    sayı.
+  - Hedef `id()` ile değil nesnenin kendisiyle tutuluyor. Test, ölen bir
+    nesnenin kimliğinin yenisine geçtiğini yakaladı.
+- **Arayüz boyutu** (`src/ui/ui_scale.py`): Büyük = **2×** en yakın
+  komşu (tam sayı kat).
+  - HUD ekranın yarısı boyutunda bir katmana aynı kodla çiziliyor ve 2×
+    basılıyor. Konumlar artık `INTERNAL_*` değil, yüzeyin boyundan
+    okunuyor.
+  - Sahnenin bildirimi de HUD katmanına taşındı. Uzun bildirim satıra
+    sarılıyor.
+  - Mekanik kartı 2× ve ekranın üstünde. Etkileşim kapağı 2×, oku yine
+    nesnenin üstünde.
+  - Diyalog ve menüler kapsam dışı: diyalog portresiyle birlikte 2×
+    ekrana sığmıyor.
+  - Normal kademede katman yok; çizim öncekiyle aynı.
+- **İpucu kartı** (`PlayScene.action_label`, `MechanicCard.label`):
+  - Tuş son kullanılan cihazın atama tablosundan ve her karede okunuyor;
+    kart açıkken kola geçen oyuncu kol düğmesini görüyor.
+  - Gövde artık kırpılmıyor, kart satır sayısına göre uzuyor. İki tuşlu
+    etikette ("Shift / Ctrl") 11 gövdenin (TR 5, EN 6) son kelimesi
+    düşüyordu: "…çanı" yazıp "çal"ı atıyordu.
+- **Kol simgeleri** (`src/ui/keycap.py`):
+  - A/B/X/Y yuvarlak kapak, kendi renginde.
+  - Harf her zaman yazılı, renk tek başına bilgi değil (`CLAUDE.md` 10).
+  - X'in koyu mavisi mürekkep zeminde okunmuyordu, açık mavi yapıldı.
+  - Omuz/menü düğmesi ve ikili etiket kare kalıyor.
+- **Ölüm ekranı satırı** güncel değildi: taşma ve "söz" Faz 1 #10'da
+  kapanmıştı. Tabloda düzeltildi.
+- Ayarlar ekranında iki yeni not satırı (TR/EN):
+  `settings.ui_scale_note`, `settings.damage_numbers_note`.
+- Test: `tests/test_ui_settings_live.py` (yeni, 38 kontrol). Kanıt
+  `build/testshots/ui_settings/`:
+  - `ingame.png` — B5, Normal ile Büyük üst üste: hasar sayıları,
+    bildirim, can/altın, tuş kapağı.
+  - `card_x1/x2.png`, `hud_x1/x2.png`, `toast_x2.png`,
+    `face_buttons.png`.
+- Tam takım: **92/92 geçti** (yeni `test_ui_settings_live` dahil), dördü
+  paralel, her dosya kendi geçici kayıt klasöründe; hiçbir logda
+  Traceback yok. graphify kurulu değil; commit yok.
+
+### r8 devamı — Kalachev ve Jet yeni görünüşte, Ardo seçimi Arda'da
+
+Codex 14:10'da açıldı, sıra 14:12–14:16'da üç aşamada çalıştı (önce
+portreler, sonra o portrelerden sayfalar, sonra silahsız Jet).
+
+- **Kalachev ve Jet oyunda** (sprite + portre; kanon §7): Kalachev kızıl
+  palto + altın-turuncu atkı, Jet filozof (cübbe, şal, kitap, kalın
+  gözlük). Hücre, kare, durum, boy ve ayak satırı eskisiyle aynı
+  (`build/testshots/cast/cmp_v3.png`, `ingame_v3.png`). Tarifler
+  `assets/PROMPTLAR.md` §6.4.1, kayıt `assets/REGISTRY.md`.
+- **Portre lekeleri → `import_art --soldur 0.3 --leke 8`.** Kalachev'in
+  64×96 portresinde yüzün ışıklı kenarı altın/safra/parlak kan
+  lekelerine dönüyordu (kaynaktaki doygun sıcak ışık).
+  - Düz soldurma lekeyi siliyordu ama paletin altınla turuncu arasında
+    soluk hardal tonu yok: %10'da bile atkı ten rengine atlıyor, boğaz
+    çıplak göğüs gibi okunuyordu. Jet'in krem şalı da gri-maviye
+    dönüyordu.
+  - Tek piksel temizliği yetmedi, lekeler 2–4 piksellik şeritti.
+  - Çözüm leke modu: iki kez quantize; yalnız 8 pikselden küçük,
+    doygun ve soldurunca değişen parçalar soluk sonuçtan alınıyor.
+    Atkı (büyük parça), ten ve kumaş dokusu yerinde
+    (`tools/import_art._quantize`, `tests/test_import_art.test_spots`).
+    Denemeler: `build/testshots/cast/portrait_variants.png`,
+    `kalachev_desat.png`, `jet_desat.png`, `portrait_spots.png`.
+  - Kalachev'in paltosu portrede de sprite'ta da canlı kırmızı (kaynak
+    öyle); "şarap kırmızısı" ancak düz soldurmayla çıkıyordu, o da
+    atkıyı siliyordu.
+- **Ardo: dört deneme, seçim Arda'nın** (`build/testshots/ardo3/`
+  `trials.png`, oyun ölçeğinde `trials_ingame.png`). Boşta Rey'den
+  siluet farkı (kılıçlı, IoU; eşik %22, şimdiki Ardo %32.8):
+
+  | Deneme | Görünüş | En az fark |
+  |---|---|---|
+  | 1 | uzun siyah palto, mavi astar | %29.0 |
+  | 2 | mat siyah zırh, morumsu yarım pelerin | %26.3 |
+  | 3 | kurt kürkü, kolsuz, **kırmızı pelerin** | %28.7 |
+  | 4 | deri zırh ceket, turuncu kuşak | **%21.2** (eşiğin altında) |
+
+  - 3'teki kırmızı pelerin istenmemişti, stil referansı olan Rey
+    sayfasından sızdı; Rey'in pelerini de kırmızı. 2'nin moru Yankı'nın
+    rengi. 4'ün kuşağı arkada Rey'in pelerini gibi dalgalanıyor.
+  - 4. deneme ilk seferde OpenAI güvenlik filtresine takıldı
+    ("violence", girişte); aynı prompt ikinci kez geçti — yanlış alarm.
+  - Seçilince: B, C, yumruk B, 15 varyant, 6 ara kare sayfası (~24
+    sayfa), içe aktarma, siluet testi.
+
+## 17.12.2026-r7 — AI kadro, bitirici yaldızı, ara kareler, arayüz ışıması
+
+Arda: *"sonra sırayla devam et … codex imagegen kullan"* — r6 önerileri
+1, 2, 3, 5 sırayla. Görseller Codex imagegen.
+
+- **Ardo kürk tonu kararı:** gri bant hedefi `(130, 260)`, sonuç bandın
+  üst sınırına kapalı. Beş hedef denendi
+  (`build/testshots/ardo2/band_grid.png`): bantsız beyaz blok, 120-200
+  düz gri battaniye; 130-260'ta üst çeyrek kemik (ışık), gerisi açık gri.
+  Altı varyant yeniden içe aktarıldı.
+- **Öneri 1 — AI kadro** (`tools/import_cast.py`, 14 sayfa): 10 düşman
+  tipi + Kalachev, Cemo, Jet, `jet_unarmed`. Karakter başına tek 4×4
+  sayfa. Kullanılan her durum şeritte (`import_cast.USED`); Şişmiş Olan ve
+  Sönmüş Olan bossları ile eğitim mankeni de bu şeritleri kullanıyor.
+  Tarifler `assets/PROMPTLAR.md` §6.4, kayıt `assets/REGISTRY.md`.
+  İçe aktarmada bulunan beş sorun, beşi de karakter başına ayarla
+  (`import_cast.OPTIONS` / `BODY`; kahraman çıktıları değişmedi):
+  1. **Jet zemine gömülüyordu.** Prosedürel Jet'in kılıç ucu ayağın
+     altına sarkıyor; ölçü buradan alınınca AI Jet %15 büyük ve 4 piksel
+     gömülü çıkıyordu. Ölçü artık `jet_unarmed`'dan (kahramanlardaki
+     sorunun aynısı).
+  2. **Mızrakçının ucu havada.** Yatay sap 1 pikselin altına iniyordu;
+     uzun köprüyle (`bridge_max`) düzeldi.
+  3. **Şişen'in bir bekleme karesi gömülüydü.** Codex hücreyi %17 büyük
+     çizmişti; kadroda bekleme kareleri artık kendi ayağına oturuyor
+     (`own_floor`).
+  4. **Sessiz'de bıçak kopuktu, yerde leke vardı** → köprü + leke atma
+     (`min_part`). Sessiz ve Yankılanan'ın hazırlıkta kaldırdığı bıçak
+     gölgeyle 34 pikseldi → `max_height` 30 (üst satır kesilip kontur
+     kapatıyor).
+  5. **Yankılanan bir piksel kısaydı.** Koyu iz çizgileri gövde ölçüsüne
+     giriyordu; görünen maskeyle ölçülünce kafa/boy oranı 4.26 → 4.41.
+- **Öneri 2 — bitirici yaldızı** (`src/art/gild.py`): AI'lı kahramanın
+  bitirici savuruşunda karedeki iz pirince boyanıyor (`white_flash`→`gold`,
+  `bone`→`ember_light`). Prosedürel altın izinin karşılığı.
+  - Gövde açılmayla ayıklanıyor; `stone_light`'a değen açık piksel (kürk
+    kenarı) dokunulmuyor.
+  - Tek vuruşlu zincirde (yumruk) yok.
+  - `caches.invalidate_all`'a eklendi; `test_display` bu eksiği yakaladı.
+- **Öneri 3 — ara kareler** (`import_heroes.TWEEN`, `<varyant>_T.png`):
+  - Her varyantın dövüş sayfasının ara pozları (Codex, 12 sayfa).
+  - Saldırı ve kaçınma 4 → **8 poz**, prosedürel `ATTACK_POSES` ile aynı.
+  - İlerlemeyle sürüldüğü için kare bütçesi aynı.
+  - Önce tek pilot üretildi (`rey_armed`), oyun ölçeğinde bakıldı
+    (`build/testshots/ardo2/tween_ingame.png`), sonra kalan 11 sayfa.
+  - Test: bir karakterin bütün varyantları aynı poz sayısında
+    (`test_sprite_override._check_tweens`).
+- **Öneri 5 — arayüz ışıması** (`Game.mark_bloom_source`, `GpuPresenter.draw(bloom_source=)`):
+  - Sorun: GPU ışıması sunumda bütün tuvali kaynak alıyordu; HUD,
+    öğretici yazı ve duraklatma menüsü de hale yapıyordu.
+  - Çözüm: sahne dünyayı çizdikten sonra, arayüzden önce kareyi bırakıyor
+    (yazılım ışımasının uygulandığı an); hale yalnız ondan doğuyor.
+  - Bırakmayan sahne (menü, ara sahne) yazılım yolundaki gibi ışımasız.
+  - Maliyet kare başına ~0,2 ms (480×270 RGBA kopyası).
+  - Kanıt `build/testshots/gpu/hud_bloom_cmp.png`; test
+    `test_gpu.test_bloom_source`.
+- **Test uyarlamaları** (AI'a geçen karakterler yüzünden):
+  - `test_sprite_override`: kadro boyu medyanla ölçülüyor, ayrıca 32
+    piksel sınırı.
+  - `test_animation_atlas`: AI'lı karakterde kafa/boy oranı medyan boyla.
+  - `test_animation_flow` ve `test_combat`: Jet/Kalachev'in kumaşı artık
+    karelerin içinde; yay mekaniği şeritsiz Kalachev'de sınanıyor
+    (`has_strips` yamalı).
+- Kanıt: `build/testshots/cast/` (kaynak sayfalar, prosedürel/AI yan
+  yana, oyun içi düşmanlar ışıkta boşta + hazırlık, NPC'ler Rey'in
+  yanında).
+- Tam takım (ara kareler ve `test_import_art` dahil): **91/91 geçti**,
+  dördü paralel, her dosya kendi geçici kayıt klasöründe. İlk koşuda
+  `test_combat` (sallanma yayı Kalachev'i prosedürel sanıyordu) ve
+  `test_display` (yaldız önbelleği `caches.invalidate_all`'a bağlı
+  değildi — gerçek hata) düştü, ikisi de düzeltildi.
+- **Karakter ayrışması — SÜRÜYOR.** Arda: *"bütün karakterler birbirine
+  benzemesin, kalachev joker gibi, renkli biri, jet zeki nerd bir tip,
+  ardo havalı bir tip olsun. cemo güzel olmuş"*. Kanon §7'de.
+  - Kalachev ve Jet için yeni portre kaynakları üretildi (Codex). Yüzler
+    eski portrelerden korundu. Kalachev'de yüz boyası yok, bilinen bir
+    karakterin kopyası değil.
+  - İlk Kalachev fazla renkliydi. Arda: *"bu kadar da olmasın biraz daha
+    normalleştir"*. Yeni tarifte şarap kırmızısı palto ve altın atkı var (sonuç kızıl + altın-turuncu),
+    yama ve desen yok. Jet için Arda: *"emre de filozof tarzı olsun"*.
+    Yeni tarifte cübbe, şal, kitap ve kalın gözlük var. Her ikisinin
+    portresi önce, sayfası o portreden üretiliyor (sıra üç aşamalı).
+  - Portreyi 64×96'ya indirmek için `tools/import_art.py --zemin-sil`
+    eklendi (`_backdrop`). Kenara değen ve arka plan rengine yakın bölge
+    taşmayla siliniyor. Renk eşiği Jet'in koyu paltosunu deliyordu;
+    taşma yöntemi deliksiz (`tests/test_import_art.py`).
+  - Jet'in ince gözlüğü 64 pikselde kayboluyordu → kalın çerçeveli yeni
+    portre sırada (`port_jet2`).
+  - Ardo: Arda *"daha havalı birkaç deneme … tek sayfa … ben seçeyim"*
+    dedi. Dört A sayfası denemesi hazırlandı:
+    1. alt kesim saç + uzun siyah palto
+    2. mat siyah plaka + tek omuz pelerin
+    3. dev kurt kürkü omuzluk, kolsuz
+    4. siyah deri ceket + kor turuncusu kuşak
+  - **Kota:** Codex 10:09'da doldu (14:10'da açılıyor). Antigravity/Neon
+    da hesap çapında dolu ("Individual quota reached", ~31 saat); başka
+    `--model` seçmek de aşmıyor. Sıra 14:12'de kendiliğinden başlıyor:
+    4 Ardo denemesi + iki portre → Kalachev ve Jet sayfaları →
+    `jet_unarmed`.
+  - Kalachev ve Jet r8'de oyuna girdi; Ardo seçim bekliyor. Eski
+    sayfalar oturumun geçici klasöründe yedekli.
+- Kaynak sayfalar (`assets/source/`) hâlâ git'te izlenmiyor (öneri 6,
+  Arda'nın kararı). graphify kurulu değil.
+
+## 17.12.2026-r6 — Yeni Ardo (silüet ayrımı) + ekipman menüsü
+
+Arda: *"silüet ayrımından başla. sonra sırayla devam et. ardo karakterini
+daha yakışıklı, havalı ve tarife uygun yap. ayrıca silah seçme ekranını
+güzel bir menüyee koy tab boşsa tab olur. codex imageegen kullan"*
+
+- **Ardo yeniden çizildi** (18 sayfa, Codex imagegen): yakışıklı genç
+  savaşçı, kısa düzgün koyu dalgalı saç, kısa sakal, **çok geniş gri kürk
+  omuzluk**, koyu çelik zırh, atkı, belde biten pelerin (§7 kanonu; eski
+  AI Ardo tam sakallı/dağınık saçlıydı). Tarif `assets/PROMPTLAR.md` §6.2.
+  Rey/Ardo boşta IoU farkı **%17.4 → %32.9**; `test_sprites`'taki %15
+  istisnası kaldırıldı, bütün çiftler yine %22'de.
+- **Kürk tonu — gri bant** (`import_frames._grey_band`,
+  `import_heroes.GREY_BANDS`): palette açık gri ile kemik beyazı arasında
+  ton yok, soluk gri kürk düz beyaz blok oluyordu. Quantize'dan ÖNCE
+  düşük doygunluklu kürk tonları doğrusal olarak yeniden eşleniyor: üst
+  çeyrek kemik (ışık), gerisi açık gri; iz/bıçak (bandın üstü) ve pantolon
+  (altı) aynen. Test `test_import_frames.test_fur_tone`; karşılaştırma
+  `build/testshots/ardo2/band_grid.png`. (İlk deneme, geometrik açmayla
+  `bone` → `stone_light`, kalın savurma izlerini de griye boyuyordu.)
+- **Ekipman ekranı yeniden** (`src/ui/equipment.py` durum/girdi,
+  `src/ui/equipment_view.py` çizim, `config.EQUIP_*`): ikonlu liste,
+  karakterin seçili silahla **zincirini oyun temposunda savurduğu** canlı
+  önizleme (her vuruş kendi kare bütçesi kadar), açıklama, zincir
+  tablosundan dört çubuk (Zincir / Bitirici hasar / Bitirici hız / İtiş —
+  sayı tablonun kendisi, çubuk tüm silahlara oranlı), menzil etiketi,
+  sarf şeridi (yoksa çizilmiyor), tuşlar atama tablosundan.
+  **Tab açıyor ve kapatıyor.** Açılış 8 karelik kayma.
+- **Yeni ikonlar** (Codex, `assets/source/icons/sheet_c.png`, 3×3):
+  yumruk, dört stat, menzil, kese, bitirici (yedek), cephanelik amblemi.
+- **Bulunan iki hata:**
+  1. Ekran girdiyi yalnız `KEYDOWN`'da okuyordu → **kol (gamepad) bu
+     ekranda hiç çalışmıyordu.** Girdi artık `update()`'te. Bunu yaparken
+     ikinci hata göründü: yığın itilen sahneyi aynı karede güncelliyor,
+     açan Tab aynı karede "kapat" okunup ekran anında kapanıyordu
+     (duraklatmadan Enter'la girişte ilk silah istemeden kuşanılırdı).
+     İlk kare girdisi yutuluyor.
+  2. `PlayScene.handle_event` yalnız `KEYDOWN` dinliyordu → **kolla oyun
+     ne duraklıyor ne envanter (RB) açılıyordu.** `JOYBUTTONDOWN` eklendi.
+- **Testler:** `tests/test_equipment_screen.py` (yeni — Tab aç/kapa,
+  kol RB, Esc, sarf değişimi, diske yazma, önizleme temposu, çubuklar,
+  fare, 12 kare sınırı, ikonlar); `test_lang` panelin **sardığı**
+  metinleri sütun genişliği ve satır sayısıyla ölçüyor (`WRAPPED`);
+  `test_import_frames.test_fur_tone`; `test_sprites` eşik.
+- Kanıt: `build/testshots/ardo2/` (`armed_cmp.png` Rey/eski/yeni,
+  `all_ardo.png` 6 varyant, `variants_sheets.png` 12 kaynak sayfa,
+  `fur_tone.png` tonsuz/tonlu, `ingame_sword.png`),
+  `build/testshots/equip/after_tr.png`, `after_en.png` (önce:
+  `before_tr.png`).
+- **Tam süit 89/89** (yeni `test_equipment_screen` dahil).
+- Eski Ardo sayfaları/çıktıları yalnız oturumun geçici klasöründe
+  yedekli. Kaynak sayfalar (`assets/source/`) hâlâ git'te izlenmiyor.
+
+## 16.12.2026-r5 — Rey ve Ardo tam AI geçişi + moderngl GPU katmanı
+
+Arda: *"evet, Rey ve Ardo'yu tam geçir, moderngl'i de ekle"*
+
+- **Rey + Ardo, 12 varyantın 12'si AI** (`assets/sprites/<varyant>/`,
+  varyant başına 16 durum / 51 kare). 36 kaynak sayfa
+  (`assets/source/sprites/heroes/`, Codex imagegen — Antigravity kotası
+  doluydu): ana sayfalar karakter + portre referansıyla, diğer silahlar
+  ana sayfanın aynı pozlarla yeniden çizimi. İçe aktarma
+  `tools/import_heroes.py` (yeni).
+- **İçe aktarıcıda üç ölçü hatası bulundu ve düzeltildi**
+  (`tools/import_frames.py`, `tests/test_import_frames.py`):
+  1. Prosedürel kılıçlı Rey'in bostaki kılıç ucu ayağın altına sarkıyor
+     — hedef boy 30 yerine 33, ayak satırı 35 yerine 38 ölçülüyordu: AI
+     Rey kılıcı alınca %10 büyüyor ve zemine 3 px gömülüyordu. Gövde
+     artık silahsız karakterden (`measure_target(body=...)`).
+  2. Kaynak sayfada kalkık mızrak/savurma izi "kafanın üstü"
+     sayılıyordu → **gövde maskesi** (kapama + delik doldurma + açma).
+  3. Ardo'nun koyu saçı nesne maskesinin eşiğinin altında: kafa
+     ölçülmüyor, Ardo %13 büyük çıkıyordu → gövde **duyarlı eşikten**
+     (arka plan gürültüsü × 2 + 4). Aynı kök: balta/orak sapı kayıp, baş
+     havada → **köprü** (`_bridge`): kopuk parça duyarlı kaplamadan en
+     çok 4 px'lik yolla, kaynağın gerçek rengiyle bağlanıyor.
+  Sonuç: Rey 30, Ardo 29 px (prosedürelle aynı), ayak satırı 35, fark 0.
+  Kaynak/Çağıran şeridi eski yöntemle üretilmişti: `--olcu maske` ile
+  yeniden üretim **piksel piksel aynı** (REGISTRY'deki komut güncel).
+- **Oyun tarafı:** `sprite_override.has_strips` önbellekli; AI'lı
+  karakterde sallanma varyantı üretilmiyor (kumaş karede; prosedürel seti
+  beş kez üretmek boşa) ve **prosedürel silah izi kapalı** (smear karenin
+  içinde; prosedürel uç AI bıçağının yolunu izlemiyordu —
+  `player_anim._feed_trail`).
+- **Testler AI'ya göre:** `test_animation_flow` — AI şeridinde akış
+  kuralı "her poz sırayla görünüyor" (kaçınma 4, zıplama 2, hasar 3;
+  prosedürelde eski asgariler). `test_sprites` — Rey/Ardo IoU %17.4
+  (prosedürel %25): çift %15'te, diğer bütün çiftler %22'de.
+  `test_combat` sallanma yay testi Kalachev'de. `test_sprite_override` —
+  ayak satırı ve boy **silahsız gövdeye** göre (eski hâli hatalı seti
+  geçiriyordu).
+- **moderngl** (Codex `gpt-6.3-astra`, `src/core/gpu.py`): tuval dokuya,
+  tam sayı kat en yakın komşu (2×/3× piksel farkı 0), GPU bloom (yazılım
+  bloom'u o sırada atlanıyor), bitirici/öldürücüde 10 karelik 1 px
+  kromatik nabız (sarsıntı kapalıysa yok), isteğe bağlı CRT. GL hatasında
+  yazılıma dönüş. Ayarlar `gpu` / `gpu_bloom` / `crt` (Görüntü sekmesi).
+  1080p bloom açık ~0,79 ms/kare. `CLAUDE.md` §4 bağımlılık satırı.
+- **Atlas:** 32.3 → 23.1 MiB, üretim 3.77 → 3.44 sn (AI'lı karakterde
+  sallanma varyantı yok). Yeniden üretim belirleyici: 12 varyant + Kaynak
+  ikinci çalıştırmada 0 piksel fark. **Tam süit 88/88.**
+- Kanıt: `build/testshots/ai_sprites/heroes_all.png` (12 varyant),
+  `ingame/heroes_ingame_cmp.png` (önce/sonra, meşale ışığında),
+  `bridged.png`, `silhouettes.png`; `build/testshots/gpu/*.png`.
+- `assets/source/sprites/heroes/` 51 MB ve git'te izlenmiyor — commit
+  kararı Arda'nın (LFS ya da dışarıda tutmak).
+
+## 16.12.2026-r4 — AI görseller: tezgâh, görev ikonları, Kaynak/Çağıran boss'u
+
+Arda: *"xhigh yaptım, görsellere başla"* + *"karakterlere imagegen ile
+güncelleme yapacak mısın? … internetten araştırarak, shader kullanarak …"*
+
+- **Tezgâh yeniden** (`src/ui/shop.py`): 320 px panel, solda Mum
+  Bekçisi portresi (`assets/portraits/keeper.png`), satırda 16 px AI
+  ikonu, altta 32 px ikonlu açıklama şeridi. Açıklama satırlardan şeride
+  taşındı; satırlar eşit, sayfa başına 6 (her durak tek sayfa). Meşale,
+  kalkan ve Yankı onarımının ilk kez açıklaması var (`shop.*_desc`).
+  Sikke yuvarlak 7×7. İkon yoksa eski 9×9 çizim.
+- **Görev günlüğü** (Codex `gpt-6.3-astra`, `src/ui/quest_journal.py`,
+  duraklat → GÖREVLER) entegre edildi + görev ikonları. Liste 180 → 198
+  px (EN "The Other Half of the Map" ✓ ile çakışıyordu — test yakaladı).
+- **Kaynak/Çağıran AI sprite'ı**: tasarım görseli + 4×4 şerit
+  (Antigravity) → `tools/import_frames.py` (prosedürel karakterden
+  ölçülen ayak satırı/çapa, ortak ölçek, durum başına ortak zemin
+  çizgisi, kontrasta duyarlı mod küçültme, 37 renk, kontur) →
+  `assets/sprites/source/` → `src/art/sprite_override.py`
+  (`animator.sprite_set` içinden). B14 ve B18 ikisi de. `CLAUDE.md` §6'ya
+  **AI sprite istisnası** yazıldı (geri almak = klasörü silmek).
+- **Rey pilotu oyuna bağlanmadı**: bosta/koşu/vuruş var, zıplama/kaçınma/
+  hasar/ölüm/2.-3. vuruş/geçiş pozları yok; yarım karakter iki stil
+  demek. Karşılaştırma `build/testshots/ai_sprites/rey_cmp_v2.png`.
+- **Paket**: spec `assets/icons` ve `assets/sprites`i içermiyordu
+  (paketli oyunda sessizce eski çizime dönerdi). `test_build` yalnız ilk
+  parçaya ("assets") baktığı için göremiyordu — sıkılaştırıldı; aynı
+  sıkılaştırma `assets/panels` açığını da buldu (glob ile eklendi).
+- `test_lang` artık üç parçalı anahtarları (`quest.x.y`) tanıyor;
+  `test_skill_tree_ui` panel yüksekliğini `pause.PANEL_HEIGHT`'tan okuyor.
+- `agy.sh` yol ayrıştırması düzeltildi (çıktı `file:///C:/...` biçimine
+  geçmişti).
+
+Araştırma (shader/animasyon/AI tutarlılık) ve öneriler: oturum raporu.
+Bekleyen kararlar (r5'te kapandı): moderngl ve Rey/Ardo tam AI geçişi.
+
+## 16.12.2026-r3 — Faz 1 kayıt boşlukları kapandı + G2 noktasal ışık
+
+Tablo: `docs/plan-buyuk-gecis.md` Faz 1 (#10, #11, #13, #15) ve Faz 6.
+
+- **Ganimet defteri kalıcı.** `LootLedger.to_json/from_json` → `save.flags["loot:bN"]`.
+  `award_gold` her çağrıda defteri yazıyor (altın ve defter ayrı yazılırsa biri
+  iki kez gelirdi), `_persist_checkpoint` de. DEVAM ET'te `_load_loot` sandıkları
+  boşaltıyor. Tılsımı kayıtta olan sandık artık açık doğuyor (eskiden kapalı/boş).
+- **FIRLAT** `bindings.REBINDABLE`'da, kolda R3 (9). `PlayScene.handle_event`'teki
+  "ölüyken K_r → restart" silindi: R aynı zamanda FIRLAT'tı, ölürken bomba atan
+  oyuncu ölüm ekranını görmeden sıfırlanıyordu. `DeathScene` FIRLAT eylemini
+  `FADE_IN_FRAMES` sonra okuyor. `test_chapter02`'nin R testi bu yola taşındı.
+- **`chapter_end.record_finish`** tek kapı: `best_combo` + `chapters_cleared`.
+  `ChapterEndScene.on_enter` ve B18 `_end_game` çağırıyor; 10 bölümdeki kopya silindi.
+- **B9 güven sahnesi bir kez.** `PlayScene.carried_flag_keys` (bölüm sınıfında
+  tuple) ölümden taşınan bayraklar; B9 `("boost",)`. B9 oda kaydı tutmadığı için
+  `after_restart` hiç çağrılmıyordu — kontrol `_teach_boost`'ta.
+- **G2:** `rimlight.strongest_point/draw_point`, `PlayScene.point_lights()`,
+  `extra_point_lights()` (B2/B4 `TORCHES`), `QuestSpotField.lights()`. Sabitler
+  `config.py` "Noktasal kenar isigi". Görsel menzil oynanış yarıçapından geniş
+  (tavandaki meşale zeminden ~140 px yukarıda); dikey mesafe yarıya basık.
+  Kanıt: `build/testshots/rim/cmp.png`.
+- Yeni testler: `test_loot_persist`, `test_save_gaps`, `test_point_rim`.
+- **B11 giriş odası (Arda: *"ilk düşmanı kesemiyorum"*).** Gölge Sürüklenen yalnız ışıkta
+  hasar alıyor ve giriş odasında **hiç ışık yoktu** — ipucu *"ışığa çek"* diyordu, çekilecek
+  ışık yoktu. Tavandan bir huzme eklendi (`world/light_shaft.py`, oda 1 sütun 8,
+  `LightState` anahtarı `shaft`, yarıçap `CH11_SHAFT_RADIUS`). Yaratık oyuncuya yürürken
+  ~2 sn'de huzmeye giriyor, ışıkta duruyor, kesiliyor. Ders aynı: doğduğu yer karanlık.
+  `test_chapter11.test_entry_shaft`. Huzme aynı zamanda soluk (`bone`) kenar ışığı veriyor.
+- **Gölge Sürüklenen okunurluğu (Arda: *"yalnızca ışıkta hasar aldığını net ver"*).** Üç katman:
+  ilk boş vuruşta mekanik kartı (`hint.shadow`, ikon `shadow`, saldırı tuşu); her boş vuruşta
+  mor duman + `phantom_fade` + başın üstünde içi boş/üstü çizili güneş (`SHADOW_IMMUNE_GLYPH_FRAMES`);
+  ışıktayken dolu altın güneş + yükselen duman. Işıkta vurulunca geri savrulmuyor ("ışık çiviliyor").
+  Kancası `PlayScene.on_shadow_shrug` (B3 ve B11 ikisi de). B11 kural bildirimi kart açıksa susuyor.
+- B4/B12 gizli sayacı **hata değil**: B4'ün gizlisi yok (`SECRETS_TOTAL = 0`), B12'nin sayacı
+  "izler" ve bilerek gizli defterine yazılmıyor.
+- Görev günlüğü (Codex) hâlâ bekliyor — `test_lang` yalnız `journal.*` yüzünden kırık.
+
+## 16.12.2026-r2 — Faz 4: yan görevler + yedi kural tılsımı
+
+Tablo ve ayrıntı: `docs/plan-buyuk-gecis.md` Faz 4.
+
+- **Çekirdek:** `src/systems/quests.py`. İlerleme `save.flags` içinde
+  (`quest:<görev>:<adım>`), kayıt sürümü artmadı. Bulunan adım ölümü
+  atlatıyor. Ödül bayraktan **türetiliyor** (`due_charms`,
+  `due_points`); `PlayScene._sync_quest_rewards` her girişte ve
+  ölümden sonra eksik olanı tamamlıyor. Tek kapı `PlayScene.quest_step`.
+- **Dünya nesneleri:** `src/world/quest_spots.py`. İşaret, kütük, zula ve
+  ateş tek tabloda (`CHAPTER_SPOTS`).
+- **Muhafız Kasaları:** `src/world/vaults.py`. Oda değil, iki kilitli
+  demir sandık; kilit tipleri: gizli, patlama, rezonans, bitirici, ışın,
+  fark edilmeden.
+- **Yedi kural tılsımı** (Arda seçti): `charms.REWARD_ONLY`, tezgâhta
+  yok. Yanma ayrı bir hasar yolundan geçiyor (`src/combat/burn.py`):
+  hitstop yok, geri itme ve dokunulmazlık geri alınıyor.
+- **Yan bulgular:**
+  - `_SPECIALS` içindeki B6/B9/B15 tabakları ulaşılamazdı.
+  - B3 (Mor Alev) ve B8 (ateş başı) Yankı'yı `restore()` ile
+    yükseltiyor ama kancayı çağırmıyordu: kazanılan kademe **kayda
+    geçmiyordu**. Düzeltildi; ateşteki onarım da `repair_echo`'dan geçiyor.
+- **Epilog:** `Homecoming.cemo_trail` / `wooden_bird` → Cemo'nun resmine
+  işaret izi ve tahta kuş.
+- **Testler:** `tests/test_side_quests.py`, `test_guard_vaults.py`,
+  `test_rule_charms.py`.
+- **Görev günlüğü ekranı:** Codex `gpt-6.3-astra`'ya verildi
+  (`src/ui/quest_journal.py`, duraklat → GÖREVLER).
+
+## 16.12.2026 — Ekonomi, UX cilası ve bölüm kimliği (büyük geçiş devam)
+
+Durum tablosu: `docs/plan-buyuk-gecis.md`. Bu turda bitenler:
+
+- **Düşman altını** (`src/world/coins.py`, `tests/test_enemy_gold.py`).
+  Altın 3–8 × combo çarpanı. Sikkeler saçılıyor, 22 kare havada asılı
+  kalıyor, sonra oyuncuya akıyor. Çağrılmış düşman
+  (`Enemy.summon_minion`: boss, komutan, bölünenin parçaları) ve boss
+  sikke saçmıyor.
+- **Yankı onarımı:** gezgin bekçide 120 altın. Yalnız Rey'e satılıyor;
+  kademe berraksa satılmıyor (`tests/test_echo_repair.py`).
+- **Yankı tuşu ayarı:** basılı tut / aç-kapa. Ayarlar sekmesi 10 satıra
+  çıkınca satır aralığı nota çarpmayacak kadar daralıyor.
+- **Ölüm ekranı:** metin satıra sarılıyor. Oda kaydı tutmayan bölümlerde
+  "bölümün başından" yazıyor. Menüye dönüşte yeşil *"İlerleme
+  kaydedildi"* bildirimi çıkıyor (CLAUDE.md §9).
+- **Can barı:** kalp ikonu, ışıklı çerçeve, iki tonlu dolgu. Hayalet
+  şerit kemik renginde ve yumuşakça eriyor; darbe anında flaş var.
+- **Bölüm kimliği (Faz 6):** B11 ayna salonu, B14 mor damarlı kökler,
+  B16 maden iskelesi. Görseller Google Antigravity / Gemini 4 Neon ile
+  üretildi ve `tools/import_backdrop.py`'den geçti: yatay dikiş
+  kapatıldı, karartıldı, paletin koyu alt kümesine indirildi. Ham
+  kaynaklar `assets/source/backdrops/` altında. Resim yoksa bölüm eski
+  prosedürel fona dönüyor. Pakete `assets/backdrops` eklendi.
+- **Kimlik fonu — 16 yeraltı bölümünün hepsi:** B2 kök/iksa, B3 mezar
+  nişleri, B4 tablet rafları ve iniş duvar resmi, B5 su basmış sarnıç,
+  B6 demir kapı ve karşı ağırlıklar, B7 dar yarık, B8 mağara resimli
+  oyuk, B9 çan kulesi, B10 boşlukta asılı köprüler, B11 ayna salonu,
+  B13 zindan katları, B14 mor kökler, B15 koza nişleri, B16 maden,
+  B17 dişli kulesi, B18 dev omurga. (B1 yüzeyde, B12 `cave_backdrop`
+  kullanmıyor.) Gemini kotası dolunca kalan dokuzu **Codex
+  `gpt-6.3-astra`** üretti. `import_backdrop.py`'ye eklenenler: `--dikey`
+  (480×890 kule plakası, iki yönde dikişsiz; B9 ve B17), `--haric`
+  (taş yeşile kaymasın diye taban rengi dışla), `_quiet_wrap`
+  (plakayı en sakin sütun çiftinden başlatır; B18'in dikiş testi bu
+  yüzden kırılmıştı). Komutların hepsi `assets/REGISTRY.md`'de.
+
+- **Ölüm altını (Arda: *"yeniden doğanlar altın düşürmesin"*):**
+  `src/world/gold_cache.py`. Ölünce altının %30'u son ayakta durulan
+  yerde yığın olarak kalıyor, %70'i ölümü atlatıyor. Yığın alınmadan
+  yeniden ölünürse kayboluyor. `LootLedger` yeniden doğan düşmanın
+  (`Enemy.spawn_key`) ve açılmış sandığın altınını sıfırlıyor.
+  Boss/erzak altını bölüm başına bir kez veriliyor
+  (`PlayScene.award_gold_once`). Ölüm ekranı düşen miktarı yazıyor.
+  Yan bulgu: B2 arenasında ölen oyuncu boss altınını alıyordu —
+  düzeltildi. `tests/test_death_gold.py`.
+  ⚠ Ledger **bellekte**: menüden Devam Et ile girince sandıklar yeniden
+  dolu (Faz 1 açığı, `docs/plan-buyuk-gecis.md`).
+- **Vuruş hissi (Faz 6):** `src/art/impact_marks.py` — yönlü hilal iz
+  (V1), öldürmede yıldız; ikisi de `_emit_particles` içinden, yani üçlü
+  senkron korunuyor. Kenar nabzı (`HurtPulse`, V6) darbenin geldiği
+  taraftan geliyor. `CameraPunch` yalnız bitirici vuruşta çalışıyor ve
+  sarsıntı kapalıysa o da kapalı (V3). Nefes buharı B7/B10/B11/B15'te
+  (G5). `tests/test_hit_feel.py`.
+- **Dekor:** `src/art/decor.py` — zincir, kafes, sancak, kemik ve
+  kütük; bölüm başına `CHAPTER_DECOR`. Asılı dekor 2 tile'lık
+  koridora girmiyor. `tests/test_decor.py`.
+- **Ön plan parallax'ı denendi ve geri alındı:** siluetler koyu tavan
+  ve zemin bantlarında görünmüyordu. Kod tamamen kaldırıldı.
+- **Mağaza çeşitliliği — Codex `gpt-6.3-astra`:** durak başına tabak
+  (`merchant._SPECIALS`), 8 tılsım, tezgâh sayfalı ve açıklamalı.
+  `tests/test_shop_variety.py`. Yan bulgu: kayıttaki tılsımlar bölüm
+  girişinde **takılmıyordu** — `charms.equip_saved` play.py'ye
+  bağlandı.
+- **Animasyon — Codex `gpt-6.3-astra`:** ek pozlar, darbe ötelemesi (V2)
+  ve öldürme tonu (V5). Atlas 29.6 → 32.3 MiB, kurulum 3.5 → 3.8 sn.
+  `tests/test_animation_atlas.py`. `BloatedOne` kendi `draw()`'unu
+  kullandığı için V2/V5'e elle bağlandı.
+- Tam takım: **78 OK, 0 KIRIK** (16.12.2026).
+
+**Araçlar:**
+- Codex CLI: `~/.vscode/extensions/openai.chatgpt-*/bin/windows-x86_64/codex.exe`,
+  model `gpt-6.3-astra`.
+- Antigravity CLI: `~/.gemini/bin/agy.exe -p ... --model gemini-4-neon-low`.
+  `--dangerously-skip-permissions` **kullanma**; Claude Code'un güvenlik
+  denetimi reddediyor ve gerek de yok. Görsel `~/.gemini/antigravity-cli/brain/`
+  altına düşüyor.
+
+## 11.12.2026 — Büyük geçiş başladı: kayıt bütünlüğü + Yankı 2.0
+
+Arda: oyunu tamamen öğren, görselleri ve animasyonları üst seviyeye çıkar,
+UX/UI'ı çok iyi yap, bozuk yerleri düzelt; hikâyeye göre eksik görev ekle;
+*"şu an Yankı çok kullanışlı değil"*. Yol haritası ve durum tabloları:
+**`docs/plan-buyuk-gecis.md`** (Faz 0–7). Codex/imagegen bu makinede yok;
+görseller repodaki prosedürel boru hattıyla yapılıyor.
+
+**⚠ Kayıt kazası ve düzeltmesi (Faz 0).** `tools/shot.py`,
+`measure_jump.py` ve `panel_list.py` `LORE_SAVE_DIR` ayarlamıyordu. Bölüm
+sahnesi açılırken `_stamp_progress` gerçek kaydı yazdı: Arda'nın B11
+kaydı B3'e çekildi. `save1.json` ve `.bak` B11'e geri alındı; B11 içinde
+bir checkpoint varsa o kaybolmuş olabilir. Üç araç artık varsayılan
+olarak geçici klasör kullanıyor. Doğrulama: çekimden önce ve sonra
+SHA-256 aynı. **Yeni bir araç yazarken §0.6'daki bloğu araçlara da koy.**
+
+**Faz 1 — kayıt ve ilerleme bütünlüğü** (`tests/test_secrets.py`,
+`tests/test_progress_integrity.py`):
+- Gizli sayacı `systems/secrets.py` ile tutuluyor: her bölümün en iyi
+  sonucu saklanıyor, toplam oda verisinden geliyor (14). Menüdeki
+  *"Gizli 4/2"* hatası bitti; eski kayıtlar `normalise` ile onarılıyor.
+- Altının tamamı `PlayScene.award_gold` üzerinden geçiyor. B7–B17 sandık
+  altını ve B15/16/17 bonusları artık kayda giriyor.
+- Yankı kademesi, ölüm sayısı ve oynama süresi `restart`'tan sonra
+  korunuyor (`_carry_progress`). Süre her karede artıyor.
+- `echo_penalty` ve `damage_taken` ayarları artık gerçekten okunuyor.
+  Yetenek kilidi diske yazılıyor. B16/B17 bonus satırının etiketi doğru.
+- Konuşmacı adı diyalog kutusuna bağlı bir sekmede gösteriliyor.
+
+**Faz 2 — Yankı 2.0** (`tests/test_echo_moment.py`,
+`tests/test_echo_compass.py`):
+- **Önsezi:** Yankı açıkken, saldırıya hazırlanan düşmanın vuracağı yer
+  bir şeritle gösteriliyor. Şerit dolarak vuruşun ne zaman ineceğini de
+  anlatıyor. BERRAK kademede hemen, BULANIK kademede yakın mesafede ve
+  geç beliriyor, SESSİZ kademede hiç görünmüyor.
+- **Yankı Anı:** Yankı açıkken bir vuruşun içinden kaçınılırsa düşmanlar
+  40 kare yarı hızda kalıyor (BULANIK kademede 20). Saldıran düşman 90
+  kare boyunca AÇIK oluyor ve vuruşlar ×1.5 hasar veriyor. Oyuncu bir
+  kaçınma hakkını geri alıyor. Bekleme süresi 90 kare.
+  **§7'deki değerlerin hiçbiri değişmedi.**
+- Düşman silueti artık dolu bir mor kutu değil, sprite konturu. Tell
+  okunur kalıyor.
+- **Kolye pusulası:** kolye bölümün çıkışını gösteriyor
+  (`compass_goal`, bölüm ezebilir). Ardo'da kolye yok; B1'de Cemo
+  kolyeyi atana kadar da yok. Kalp atışı ilk kez çalıyor.
+- **F tuşunun cevabı:** gerçek yöne bakan yatay bir ok. Yalan ters yönü
+  gösteriyor. Yalanın yönünde 96 px yürüyen oyuncu yalanı yakalıyor ve
+  Yankı susuyor (`catch_lie` ilk kez çağrılıyor).
+
+**Bilinen açıklar:** `docs/plan-buyuk-gecis.md` içinde ⬜ olan satırlar.
 
 ## 26.09.2026-r2 — Menü başlığı ve doğrulanan yeni exe
 
@@ -711,6 +1364,11 @@ paketinin hepsi** başlangıçta geçici bir klasöre geçiyor. Yeni bir test
 dosyası açarken o bloğu **`src` import edilmeden önce** kopyalamayı
 unutma — yoksa aynı şey tekrar olur.
 
+**11.12.2026'da aynı şey `tools/` yoluyla tekrarlandı:** `shot.py`,
+`measure_jump.py` ve `panel_list.py` ortam değişkenini ayarlamıyordu ve
+B11 kaydını B3'e çekti (geri alındı). Bu blok **araçlar için de**
+zorunlu.
+
 **Doğrulama:** tam süiti çalıştır, `%APPDATA%\LegendOfRey\save.json`'ın
 SHA256'sı önce ve sonra aynı olmalı. 09.09.2026'da doğrulandı: iki
 hash de değişmedi.
@@ -883,6 +1541,15 @@ kılar. Kendiliğinden geri alma.
    | **Rey** | kadın (she) | Esmer, uzun düz koyu kahve saç, mavi savaş elbisesi, kırmızı pelerin, sağ köprücük altında geyik dövmesi |
    | **Ardo** | erkek (he) | İri savaşçı, geniş omuz, **koyu kısa saç**, gri kürk omuzluk, koyu zırh, büyük kılıç. Kukulete YOK. |
    | **Cemo** | erkek — Rey'in küçük kardeşi | Esmer, kıvırcık saç, çocuk oranları |
+   | **Kalachev** (Efe) | erkek | **17.12.2026, Arda: *"joker gibi, renkli biri"*, sonra *"bu kadar da olmasın biraz daha normalleştir"*.** Yüz portredeki gibi (geriye taranmış kısa koyu saç, keçi sakalı, yanakta yara izi, küpe), muzip geniş gülüş; **kızıl** uzun palto (ince altın şerit, pirinç düğme), desensiz koyu kömür yelek, kırık beyaz gömlek, tek renk altın-turuncu atkı (tarifte soluk altın; palette ara ton yok). Yama, arlequin deseni, çizgili atkı, oyun kartı, mor/camgöbeği YOK; yüz boyası YOK. Şık, biraz gösterişli bir serseri — soytarı değil |
+   | **Jet** (Emre) | erkek | **17.12.2026, Arda: *"zeki nerd bir tip"*, sonra *"emre de filozof tarzı olsun"*.** Yüz portredeki gibi (kısa koyu kıvırcık saç, kısa sakal); yuvarlak **kalın koyu çerçeveli** gözlük, dizi geçen **yosun yeşili cübbe** (ip kuşak, önü yırtmaçlı), omuzdan göğse krem keten şal, deri kaplı kalın kitap (portrede elinde, sprite'ta kalçada kayışla), kulağında tüy kalem, kınında kısa kılıç. Sakin, dik, düşünceli duruş; savaşçı değil. Cepli palto, alet çantası, büyüteç YOK |
+
+   *Ayrışma kuralı (Arda, 17.12.2026: "bütün karakterler birbirine
+   benzemesin"):* her karakterin kendi rengi var — Rey mavi + kırmızı,
+   Kalachev kızıl + altın-turuncu, Jet yeşil + krem, Cemo kahverengi, Ardo koyu +
+   (seçilecek) imza rengi. Eski Kalachev, Jet ve Ardo'nun üçü de koyu atkı +
+   deri kayış + sakal taşıyordu. Ardo için *"havalı bir tip"* — dört
+   deneme sayfası, seçim Arda'nın.
 
    **Bölüm 1 prologu iki karakter de oynuyor** (23.08.2026 kararı).
    Replikler bu yüzden **nötr** yazıldı (ne "abla" ne "kardeş" geçiyor) —

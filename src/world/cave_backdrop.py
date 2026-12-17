@@ -49,6 +49,7 @@ from __future__ import annotations
 
 import math
 import random
+from pathlib import Path
 
 import pygame
 
@@ -175,15 +176,21 @@ def _draw_layer(surface: pygame.Surface, shift: tuple[int, int], colour,
 
 
 def draw(surface: pygame.Surface, offset: tuple[int, int],
-         frame: int = 0, depth: float = 0.0) -> None:
+         frame: int = 0, depth: float = 0.0, chapter: int = 0) -> None:
     """Magara arka plani. Zeminden **once** cizilir.
 
     `depth` (0..1) lav ve morarmayi acar - bkz. `depth_for`.
+    `chapter` verilirse ve o bolumun **kimlik fonu** varsa (`BIOME_PLATES`)
+    uzak katman o resim olur; lav ve katmanlar yerine bolumun kendisi.
     """
     ox, oy = offset
     far = (round(ox * FAR_PARALLAX), round(oy * FAR_PARALLAX))
     mid = (round(ox * MID_PARALLAX), round(oy * MID_PARALLAX))
     near = (round(ox * NEAR_PARALLAX), round(oy * NEAR_PARALLAX))
+    plate = plate_for(chapter)
+    if plate is not None:
+        _draw_biome(surface, plate, far, mid, near, (ox, oy), frame, depth)
+        return
     # Taban dolgu: ekranda bos karanlik kalmiyor - magarada gokyuzu yok.
     surface.fill(palette.color("abyss_dark"))
 
@@ -204,6 +211,86 @@ def draw(surface: pygame.Surface, offset: tuple[int, int],
                 palette.color("ink"))
     _draw_stalactites(surface, near)
     _draw_fog(surface, (ox, oy), frame, depth)
+    _draw_haze(surface, frame, depth)
+
+
+# --- Bolum kimligi (11.12.2026) ----------------------------------------------
+# Denetim: B11, B14 ve B16 ekranda AYNI fonu gosteriyordu - kemer, lav
+# catlagi, dag silueti. Fark yalnizca `depth`ti ve uc bolum de derin
+# oldugu icin uc katman da ayni lav/mor kombinasyonuna dusuyordu. Bolumun
+# adi "Ayna Salonu" ama duvarinda tek ayna yoktu.
+#
+# Her kimlik fonu disaridan uretilip `tools/import_backdrop.py`den geciyor:
+# yatayda dikissiz, karartilmis, paletin koyu alt kumesine indirilmis.
+# Resim yoksa bolum eski prosedurel fona doner - oyun asla kirilmaz.
+BIOME_PLATES: dict[int, str] = {
+    2: "first_descent",
+    3: "crypt_cellar",
+    4: "record_hall",
+    5: "cistern",
+    6: "guard_hall",
+    7: "narrow_rift",
+    8: "fireside_hollow",
+    9: "bell_tower",      # kule: 480x890, iki yonde doser
+    10: "split_chasm",
+    11: "mirror_hall",
+    13: "gaol",
+    14: "echo_source",
+    15: "sleepers_hall",
+    16: "deep_mine",
+    17: "twin_towers",    # kule: 480x890, iki yonde doser
+    18: "caller_lair",
+}
+BACKDROP_DIR = Path(__file__).resolve().parents[2] / "assets" / "backdrops"
+_plate_cache: dict[int, pygame.Surface | None] = {}
+
+
+def plate_for(chapter: int) -> pygame.Surface | None:
+    """Bolumun kimlik fonu - yoksa None (ve bir daha diske bakilmaz)."""
+    if chapter not in BIOME_PLATES:
+        return None
+    if chapter not in _plate_cache:
+        from src.art import imported
+        name = BIOME_PLATES[chapter]
+        _plate_cache[chapter] = imported.load_art(
+            BACKDROP_DIR / f"{name}.png", name, alpha=False)
+    return _plate_cache[chapter]
+
+
+def _draw_biome(surface: pygame.Surface, plate: pygame.Surface,
+                far: tuple[int, int], mid: tuple[int, int],
+                near: tuple[int, int], offset: tuple[int, int], frame: int,
+                depth: float) -> None:
+    """Kimlik fonu uzak katmanda, yakin kaya dilimi ustunde.
+
+    Yalnizca YAKIN kaya dilimi (void) kaliyor: resim duz bir duvar,
+    derinligi onunden daha hizli kayan koyu moloz veriyor ve oteki
+    bolumlerle ayni dil korunuyor. Orta dilim (ink) resmin yarisini
+    kapatip yine "dag silueti" okunuyordu. Lav ve magma damarlari da
+    CIZILMIYOR - bolumu taniyamaz kilan seyin kendisi onlardi.
+    """
+    width, height = plate.get_size()
+    # Ekran boyu fon (yatay bolumler) dikeyde KAYMIYOR, kenara dayaniyor;
+    # uzun fon (kule bolumleri, `import_backdrop --dikey`) iki yonde de
+    # dikissiz ve kamerayla yukari tirmanirken alt alta tekrar ediyor.
+    if height > INTERNAL_HEIGHT + TILE_SIZE:
+        top = -(far[1] % height)
+    else:
+        top = max(INTERNAL_HEIGHT - height, min(0, -far[1]))
+    blits = []
+    y = top
+    while y < INTERNAL_HEIGHT:
+        x = -(far[0] % width)
+        while x < INTERNAL_WIDTH:
+            blits.append((plate, (x, y)))
+            x += width
+        y += height
+    surface.blits(blits, doreturn=False)
+    _draw_layer(surface, near, palette.color("void"), 977,
+                NEAR_BASE, NEAR_AMP, NEAR_STRIDE, NEAR_DEPTH,
+                palette.color("ink"))
+    _draw_stalactites(surface, near)
+    _draw_fog(surface, offset, frame, depth)
     _draw_haze(surface, frame, depth)
 
 
@@ -330,6 +417,8 @@ _lava_texture: dict[str, pygame.Surface] = {}
 
 
 def clear_cache() -> None:
+    # Palet degisince (renk korlugu) fon resmi de yeniden cevrilmeli.
+    _plate_cache.clear()
     _lava_texture.clear()
     _fog_texture.clear()
 

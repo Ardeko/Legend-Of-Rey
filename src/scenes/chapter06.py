@@ -37,6 +37,7 @@ import math
 
 import pygame
 
+from src.systems import secrets as secret_ledger
 from src.art import palette
 from src.config import TILE_SIZE
 from src.core.input import Action
@@ -477,10 +478,9 @@ class Chapter06Scene(PlayScene):
         self.arena_sealed = False
         for row in ARENA_DOOR_ROWS:
             self.tilemap.set_tile(ARENA_DOOR_TILE, row, EMPTY)
-        self.earned_gold += BOSS_GOLD
-        if self.save_data is not None:
-            self.save_data.gold += BOSS_GOLD
-        self.show_toast(t("chapter06.boss_down", count=BOSS_GOLD), frames=200)
+        if self.award_gold_once("boss", BOSS_GOLD):
+            self.show_toast(t("chapter06.boss_down", count=BOSS_GOLD),
+                            frames=200)
 
     # --- Sandik ve cikis ----------------------------------------------------
     def _update_chests(self) -> None:
@@ -489,9 +489,7 @@ class Chapter06Scene(PlayScene):
             if chest.opened or not chest.rect.colliderect(self.player.body.rect):
                 continue
             chest.open()
-            self.earned_gold += chest.gold
-            if self.save_data is not None:
-                self.save_data.gold += chest.gold
+            self.award_gold(chest.gold)
             self.secret_found = True
             self.show_toast(t("chapter06.chest_found", count=chest.gold),
                             frames=180)
@@ -519,9 +517,7 @@ class Chapter06Scene(PlayScene):
         if data is not None:
             data.chapter = 6
             data.chapter_name = "chapter.meeting"
-            data.playtime_frames += self.frames
-            data.best_combo = max(data.best_combo, self.player.combo.best)
-            data.secrets_found += result.secrets_found
+            secret_ledger.record(data, 6, result.secrets_found)
         # Bolum 7'ye baglaniyor. Ara sahne UZERINDEN: "Muhur" bolumun
         # acilisi ve Katman 2'nin ilk goruntusu - oynanisa dogrudan
         # dusmek o gecisi yok ederdi.
@@ -572,7 +568,8 @@ class Chapter06Scene(PlayScene):
 
     # --- Cizim --------------------------------------------------------------
     def draw_background(self, surface: pygame.Surface, offset) -> None:
-        cave_backdrop.draw(surface, offset, self.game.frame, self.depth)
+        cave_backdrop.draw(surface, offset, self.game.frame, self.depth,
+                           chapter=6)
 
     def draw_foreground(self, surface: pygame.Surface, offset) -> None:
         for plate in self.teach_plates + self.arena_plates:

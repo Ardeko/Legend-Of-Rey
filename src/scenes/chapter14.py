@@ -31,6 +31,7 @@ import math
 
 import pygame
 
+from src.systems import secrets as secret_ledger
 from src.art import palette
 from src.config import TILE_SIZE
 from src.core.juice import ImpactWeight
@@ -323,7 +324,7 @@ class Chapter14Scene(PlayScene):
             if not chest.rect.colliderect(self.player.body.rect):
                 continue
             chest.open()
-            self.earned_gold += chest.gold
+            self.award_gold(chest.gold)
             self.secret_found = True
             self.pickup_juice(gold=True)
 
@@ -350,9 +351,7 @@ class Chapter14Scene(PlayScene):
         if data is not None:
             data.chapter = 14
             data.chapter_name = "chapter.source"
-            data.playtime_frames += self.frames
-            data.best_combo = max(data.best_combo, self.player.combo.best)
-            data.secrets_found += result.secrets_found
+            secret_ledger.record(data, 14, result.secrets_found)
         from src.scenes.chapter15 import Chapter15Scene
         self.scenes.push(
             ChapterEndScene, result=result,
@@ -362,7 +361,8 @@ class Chapter14Scene(PlayScene):
 
     # --- Cizim ---------------------------------------------------------------
     def draw_background(self, surface: pygame.Surface, offset) -> None:
-        cave_backdrop.draw(surface, offset, self.game.frame, self.depth)
+        cave_backdrop.draw(surface, offset, self.game.frame, self.depth,
+                           chapter=14)
 
     def draw_foreground(self, surface: pygame.Surface, offset) -> None:
         for chest in self.chests:

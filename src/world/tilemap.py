@@ -20,7 +20,7 @@ from __future__ import annotations
 import numpy as np
 import pygame
 
-from src.art import palette, tileset
+from src.art import decor, palette, tileset
 from src.config import TILE_DRAW_MARGIN, TILE_SIZE
 
 EMPTY = 0
@@ -56,6 +56,8 @@ class TileMap:
         # degistiriyor (`PlayScene.on_enter`); varsayilan ust katlarin
         # tuglasi.
         self.theme = tileset.DEFAULT_THEME
+        # Bolum dekoru (zincir, kafes, sancak...) - `src/art/decor.py`.
+        self.decor = decor.NO_DECOR
         # Her degisiklikte artar; kutle derinligi haritasi buna bakip
         # yeniden hesaplaniyor (`_depth_rows`).
         self._version = 0
@@ -253,6 +255,28 @@ class TileMap:
             prop = ts.prop(tx, ty, True, self.theme)
             if prop is not None:
                 props.append((prop, (x, y + TILE_SIZE)))
+        if self.decor is not decor.NO_DECOR:
+            self._collect_decor(props, tx, ty, x, y)
+
+    def _collect_decor(self, props: list, tx: int, ty: int, x: int,
+                       y: int) -> None:
+        """Buyuk dekor - yalnizca yeterince bos alan varsa (`decor` basligi)."""
+        for hanging in (True, False):
+            kind = decor.pick(self.decor, tx, ty, hanging)
+            if not kind or not self._clear_run(tx, ty, hanging):
+                continue
+            image = decor.sprite(kind, decor.variant_of(tx, ty))
+            props.append((image, decor.placement(kind, image, x, y, hanging)))
+
+    def _clear_run(self, tx: int, ty: int, hanging: bool) -> bool:
+        """Karonun altinda (sarkan) ya da ustunde (duran) yeterli bos hucre."""
+        need = decor.HANG_CLEARANCE if hanging else decor.STAND_CLEARANCE
+        step = 1 if hanging else -1
+        for k in range(1, need + 1):
+            row = ty + step * k
+            if not 0 <= row < self.height or self.tiles[row][tx] != EMPTY:
+                return False
+        return True
 
     def _depth_rows(self) -> list[list[int]]:
         """Her kati karonun havaya uzakligi (0..MAX_DEPTH), satir listesi.

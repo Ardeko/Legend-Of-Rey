@@ -24,6 +24,7 @@ import math
 from dataclasses import dataclass
 
 from src.art.forge import Canvas
+from src.config import HOOD_SWAY_PX
 
 TAU = math.tau
 
@@ -400,6 +401,9 @@ def _draw_back_hair(canvas: Canvas, cx: float, cy: float, spec: CharSpec,
         return
     radius = spec.head_radius
     length = max(4.0, spec.hair_length)
+    # Kısa tutamın ucu, aradaki satırlardan kopacak kadar açılmasın.
+    if spec.name in ("jet", "jet_unarmed"):
+        sway = min(sway, length / 3)
     for i in range(int(length)):
         t = i / max(1.0, length - 1)
         y = cy + radius * 0.15 + i
@@ -412,7 +416,8 @@ def _draw_back_hair(canvas: Canvas, cx: float, cy: float, spec: CharSpec,
                          spec.hair, step)
 
 
-def _draw_head(canvas: Canvas, cx: float, cy: float, spec: CharSpec) -> None:
+def _draw_head(canvas: Canvas, cx: float, cy: float, spec: CharSpec,
+               hood_sway: float = 0.0) -> None:
     radius = spec.head_radius
 
     if spec.skull:
@@ -465,7 +470,7 @@ def _draw_head(canvas: Canvas, cx: float, cy: float, spec: CharSpec) -> None:
             ], spec.cloth, 1)
             # Ensede sarkan uc - siluete belirgin bir cikinti verir.
             canvas.taper(cx - radius * 1.1, cy + radius * 0.2,
-                         cx - radius * 1.9, cy + radius * 1.5,
+                         cx - radius * 1.9 - hood_sway, cy + radius * 1.5 - hood_sway,
                          radius * 0.9, radius * 0.35, spec.cloth, 0)
             # Kukuletenin golgesi: yuzun ust yarisi karanlikta kalir ama
             # **hepsi degil** - cene/yanak hatti gorunur kalmali, yoksa
@@ -710,7 +715,10 @@ def draw_humanoid(spec: CharSpec, pose: Pose, *, shadow: bool = True) -> Canvas:
             (cx - spec.hem * 0.5 - sway, hip_y + spec.hem_length),
         ], spec.cloth, 1)
 
-    _draw_head(canvas, head_x, head_y, spec)
+    # Kalachev'in pelerini yok. Hareketi ensedeki serbest uç taşır.
+    hood_sway = (pose.cape_sway * HOOD_SWAY_PX
+                 if spec.name == "kalachev" else 0.0)
+    _draw_head(canvas, head_x, head_y, spec, hood_sway)
     front_hand = _draw_arm(canvas, shoulder_x + 1, shoulder_y + 1,
                            *pose.arm_front, spec, spec.cloth, 2)
     if spec.weapon != "none" and pose.weapon_hand in ("front", "both"):

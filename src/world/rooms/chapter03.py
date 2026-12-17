@@ -168,6 +168,7 @@ _room7_start = ROOM_STARTS[6][1]
 # icindeki yerel 27-33 araliginin karsiligi).
 SECRET_POCKET_ABS_COLUMNS = (_room3_start + 27, _room3_start + 33)
 SECRET_WALL_MIN_COLUMN = SECRET_POCKET_ABS_COLUMNS[0]
+SECRETS_TOTAL = 1          # gizli cep (oda 3) - systems/secrets.py okur
 
 # --- Mesale yuvalari - `[tile_x, tile_y, lit]`, MUTABLE ------------------
 # `tile_y`: tavanin altindaki ilk bos satir (cave_backdrop.draw_torches

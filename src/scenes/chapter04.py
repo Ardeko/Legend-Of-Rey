@@ -84,6 +84,10 @@ class Chapter04Scene(PlayScene):
     # ve sonunu biliyoruz. Oyunun en uzucu odasi burasi.
     music_context = "sad"
 
+    def extra_point_lights(self) -> list[tuple[float, float, float, str]]:
+        """Duvar mesaleleri karakterin o yana bakan kenarini yakar (G2)."""
+        return self.torch_lights(TORCHES)
+
     def setup(self) -> None:
         self.tilemap = TileMap(LEVEL.terrain_rows)
 
@@ -264,6 +268,9 @@ class Chapter04Scene(PlayScene):
         self.rested = True
         self.fire_lit = True
         self.player.heal(self.player.max_health)
+        # Yol Boyu Ateslerin ilki (Faz 4). Eski kayitta `ch04_rested`
+        # bayragi ayni adimi zaten sayiyor (`quests.Step.legacy_flag`).
+        self.quest_step("roadside_fires", "b4")
         if self.save_data is not None:
             self.save_data.flags[FLAG_RESTED] = True
             # Kamp puani BURADA veriliyor. Bos bir agac acmak "kazanim"
@@ -471,9 +478,7 @@ class Chapter04Scene(PlayScene):
                 continue
             if not chest.open():
                 continue
-            self.earned_gold += chest.gold
-            if self.save_data is not None:
-                self.save_data.gold += chest.gold
+            self.award_gold(chest.gold)
             self.particles.burst(chest.x, chest.feet_y - 8, 14, path="spark",
                                  speed=(0.5, 2.0), life=(18, 34))
             self.juice.explosion(chest.x, chest.feet_y - 6, ImpactWeight.NORMAL)
@@ -507,11 +512,6 @@ class Chapter04Scene(PlayScene):
         if data is not None:
             data.chapter = 4
             data.chapter_name = "chapter.record_room"
-            data.playtime_frames += self.frames
-            data.best_combo = max(data.best_combo, self.player.combo.best)
-            data.secrets_total += SECRETS_TOTAL
-            if "chapter.record_room" not in data.chapters_cleared:
-                data.chapters_cleared.append("chapter.record_room")
         # Bolum 5 ("Sular") henuz yok - ozet ekrani kapaninca ana menuye
         # donuluyor. Bilincli bir uc: Bolum 3'un sonu Bolum 4 yazilana
         # kadar aynen boyleydi.
@@ -531,7 +531,8 @@ class Chapter04Scene(PlayScene):
 
     # --- Cizim ------------------------------------------------------------------------------
     def draw_background(self, surface: pygame.Surface, offset) -> None:
-        cave_backdrop.draw(surface, offset, self.game.frame, self.depth)
+        cave_backdrop.draw(surface, offset, self.game.frame, self.depth,
+                           chapter=4)
 
     def draw_foreground(self, surface: pygame.Surface, offset) -> None:
         cave_backdrop.draw_torches(surface, offset, TORCHES, self.game.frame)

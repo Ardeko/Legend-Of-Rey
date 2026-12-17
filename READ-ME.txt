@@ -1,9 +1,13 @@
 LEGEND OF REY
-Ardeko Studios · v1.0 · Build 2026-09-26-r2 · Windows x64
+Ardeko Studios · version x · 2026-12-17 · Windows x64
 
-Current package: LegendOfRey-Windows-x64-2026-09-26-r2.zip
-The main menu shows 2026.09.26-r2 in its bottom-right corner.
-This revision includes the custom LEGEND OF REY wordmark and prior updates.
+Current package: LegendOfRey-Windows-x64-x.zip
+The main menu shows x · 2026.12.17 in its bottom-right corner.
+New: after picking a character, a "How do you want to look?" screen.
+Rey has 2 looks and Ardo has 3; change them later in
+Settings -> Character (Turkish: KARAKTER).
+
+THIS BUILD HAS NO MUSIC. Sound effects work.
 
 (Türkçesi: OKU-BENI.txt)
 

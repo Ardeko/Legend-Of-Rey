@@ -4,8 +4,8 @@
 Makine yavassa birden fazla adim yakalanir, hizliysa beklenir. `dt` tabanli
 fizik yapilmaz - degisken adim combo penceresini bozar (CLAUDE.md 4).
 
-**Olcekleme.** Her sey 480x270 yuzeye cizilir, sonra `pygame.transform.scale`
-ile tam sayi katinda buyutulur. `smoothscale` YASAK - piksel art bulaniklasir.
+**Ölçekleme.** 480×270 tuval GL veya `pygame.transform.scale` ile tam
+sayı katında büyütülür. İki yol da aynı görünümü kullanır.
 
 **Hitstop burada yasar.** Vurus aninda birkac kare fizik ve animasyon durur,
 cizim surer. `game.hitstop(frames)` cagirmak yeterli; tum sahneler yararlanir.
@@ -18,13 +18,15 @@ from pathlib import Path
 
 import pygame
 
-from src.art import brightness, palette, postfx
+from src.art import brightness, palette, postfx, skins
 from src.audio import synth
 from src.audio.mixer import AudioMixer
 from src.config import (
-    BRIGHTNESS_DEFAULT, FPS, INTERNAL_HEIGHT, INTERNAL_WIDTH, MAX_CATCHUP_FRAMES,
+    BRIGHTNESS_DEFAULT, FPS, GPU_GL_VERSION, INTERNAL_HEIGHT, INTERNAL_WIDTH,
+    MAX_CATCHUP_FRAMES,
 )
 from src.core import display
+from src.core.gpu import GpuPresenter
 from src.core.input import Action, InputManager
 from src.core.scene import SceneManager
 from src.systems.settings import Settings
@@ -145,7 +147,8 @@ def desktop_size() -> tuple[int, int]:
 
 
 class Game:
-    def __init__(self, settings: Settings | None = None) -> None:
+    @staticmethod
+    def _init_pygame() -> None:
         # Mixer formati alt sistem acilmadan ONCE kilitlenir (44.1kHz mono) -
         # sonradan cagrilirsa platforma gore degisen bir varsayimla kalirdik.
         synth.init_mixer()
@@ -187,6 +190,9 @@ class Game:
             pygame.mixer.init()
         except pygame.error as exc:
             print(f"[ses] mixer acilamadi, sessiz devam: {exc}")
+
+    def __init__(self, settings: Settings | None = None) -> None:
+        self._init_pygame()
         self.settings = settings or Settings()
         self.settings.on_change(self._on_setting_changed)
         # Gorev 10: gercek kaydedilmis ses yok, dalga formlari koddan
@@ -201,6 +207,9 @@ class Game:
         # uygulanir - sonradan degisirse _on_setting_changed onbellekleri
         # temizler ve bir sonraki cizimde yeniden uretilirler.
         palette.set_mode(self.settings.get("colorblind", "none"))
+        # Kahraman gorunusu (`src/art/skins.py`) de ayni sebeple sprite
+        # uretilmeden once.
+        skins.apply_settings(self.settings)
 
         self.input = InputManager(self.settings.get("bindings"),
                                   self.settings.get("pad_bindings"))
@@ -221,7 +230,10 @@ class Game:
         self.render_modes = ("sprite", "silhouette", "box")
         self.render_mode = "sprite"
         self.last_ui_sound = ""      # Gorev 10'da ses sistemine baglanacak
+        self._init_timing()
+        self._init_display()
 
+    def _init_timing(self) -> None:
         # --- Zaman ----------------------------------------------------------
         self.clock = pygame.time.Clock()
         self.frame = 0                   # Oyun karesi (donmalarda ilerlemez)
@@ -240,10 +252,14 @@ class Game:
         self._last_time = time.perf_counter()
         self._hitstop_frames = 0
 
-        # --- Ekran ----------------------------------------------------------
+    def _init_display(self) -> None:
         # Pencere once acilir: convert()/convert_alpha() bir ekran bicimi
         # olmadan calismaz ve pygame hata firlatir.
         self.screen: pygame.Surface | None = None
+        self.gpu: GpuPresenter | None = None
+        # GPU isimasinin kaynagi - bu karede sahnenin biraktigi dunya
+        # (`mark_bloom_source`). Yoksa o karede isima yok.
+        self._bloom_source: bytes | None = None
         self.scale = 1
         # Gorunumun hangi ekran boyutuna gore hesaplandigi -
         # her karede karsilastiriliyor (bkz. `_render`).
@@ -277,7 +293,7 @@ class Game:
         """
         return largest_scale(monitor)
 
-    def _create_window(self) -> None:
+    def _create_window(self, *, allow_gpu: bool = True) -> None:
         """Pencereyi kurar.
 
         **`pygame.SCALED` KULLANILMAZ.** O bayrak pygame'in kendi olceklemesini
@@ -303,9 +319,25 @@ class Game:
         # tasiyabiliyor; sonra sorarsak zaten tasinmis olani ogrenir ve
         # tam ekrani yanlis monitore acariz. Iki ekranli masaustunde
         # bulunan hatanin tam olarak bu sirasi vardi.
-        monitor = display.current()
+        monitor = display.current(self._window_size() if self.gpu else None)
+        self._release_gpu()
 
         fullscreen = bool(self.settings.get("fullscreen", False))
+        size, flags = self._window_mode(monitor, fullscreen)
+        first_window = self.screen is None
+        vsync = 1 if first_window and self.settings.get("vsync", True) else 0
+        self._open_window(size, flags, vsync, allow_gpu)
+        pygame.display.set_caption(WINDOW_TITLE)
+        place_window(size, fullscreen, monitor)
+
+        # Dönüştürülmüş yüzeyler eski ekran biçimine bağlıdır. Yeniden
+        # üretmezsek her blit biçim dönüşümünü tekrarlayabilir.
+        from src.art import caches
+        caches.invalidate_all()
+        self._recompute_viewport()
+
+    def _window_mode(self, monitor: display.Monitor,
+                     fullscreen: bool) -> tuple[tuple[int, int], int]:
         if fullscreen:
             # **Kenarliksiz pencere, gercek tam ekran DEGIL.**
             #
@@ -335,7 +367,10 @@ class Game:
             if not scale_fits(scale, monitor):
                 scale = self._best_scale(monitor)
             size = (INTERNAL_WIDTH * scale, INTERNAL_HEIGHT * scale)
+        return size, flags
 
+    def _open_window(self, size: tuple[int, int], flags: int,
+                     vsync: int, allow_gpu: bool) -> None:
         # **vsync YALNIZCA ilk pencerede isteniyor.**
         #
         # Tekrarli `set_mode(..., vsync=1)` pygame-ce 2.5.8'de SEGFAULT
@@ -355,37 +390,54 @@ class Game:
         #
         # Bedeli: vsync ayari **bir sonraki acilista** etkili oluyor.
         # Cokmeyen bir oyun, aninda uygulanan bir ayardan onemli.
-        first_window = self.screen is None
-        vsync = 1 if (first_window and self.settings.get("vsync", True)) else 0
+        use_gpu = allow_gpu and self.settings.get("gpu", True)
+        if pygame.display.get_driver() == "dummy":
+            if use_gpu:
+                print("[gpu] SDL dummy, yazilimla devam.")
+            vsync = 0
+        elif use_gpu:
+            try:
+                major, minor = GPU_GL_VERSION
+                pygame.display.gl_set_attribute(pygame.GL_CONTEXT_MAJOR_VERSION, major)
+                pygame.display.gl_set_attribute(pygame.GL_CONTEXT_MINOR_VERSION, minor)
+                pygame.display.gl_set_attribute(pygame.GL_CONTEXT_PROFILE_MASK,
+                                                pygame.GL_CONTEXT_PROFILE_CORE)
+                self.screen = pygame.display.set_mode(
+                    size, flags | pygame.OPENGL | pygame.DOUBLEBUF, vsync=vsync)
+                self.gpu = GpuPresenter()
+                return
+            except Exception as exc:
+                self._log_gpu_error(exc)
+                vsync = 0
         try:
             self.screen = pygame.display.set_mode(size, flags, vsync=vsync)
         except pygame.error:
             # vsync bazi surucularde reddedilir; onsuz tekrar dene.
             self.screen = pygame.display.set_mode(size, flags)
 
-        pygame.display.set_caption(WINDOW_TITLE)
-        # Ayni `monitor` nesnesi: yeniden sormak, `set_mode` pencereyi
-        # tasidiysa baska bir ekrani secmek demek olurdu.
-        place_window(size, fullscreen, monitor)
+    @staticmethod
+    def _log_gpu_error(exc: Exception) -> None:
+        detail = " ".join(str(exc).splitlines())
+        print(f"[gpu] {type(exc).__name__}: {detail} - yazilimla devam.")
 
-        # **Onbellekleri at.** Uretilen her yuzey `convert()` gormus ve
-        # donusum O ANKI ekranin piksel bicimine gore yapilmis; ekran
-        # yeniden kurulunca hepsi bayatliyor. Pygame bunu hata olarak
-        # bildirmiyor, sessizce her blit'te tek tek donusturuyor - karede
-        # yuzlerce blit oldugu icin sonuc "donma" gibi gorunuyor.
-        #
-        # Bu, Arda'nin bildirdigi donmanin BIRINCI sebebiydi.
-        from src.art import caches
-        caches.invalidate_all()
+    def _release_gpu(self) -> None:
+        if self.gpu is not None:
+            try:
+                self.gpu.release()
+            except Exception as exc:
+                self._log_gpu_error(exc)
+            self.gpu = None
 
-        self._recompute_viewport()
-
-
+    def _window_size(self) -> tuple[int, int]:
+        if self.gpu is not None:
+            return pygame.display.get_window_size()
+        assert self.screen is not None
+        return self.screen.get_size()
 
     def _recompute_viewport(self) -> None:
         if self.screen is None:
             return
-        size = self.screen.get_size()
+        size = self._window_size()
         self._viewport_for_size = size
         self.scale, self.viewport = viewport_for(*size)
 
@@ -400,8 +452,10 @@ class Game:
             # Acmak 40 saniye blokluyor (bkz. `InputState`). Ayarlar
             # ekrani bu cagridan once uyari yazisini ciziyor.
             self.input.set_gamepad_enabled(bool(value))
-        elif key in ("fullscreen", "scale", "vsync"):
+        elif key in ("fullscreen", "scale", "vsync", "gpu"):
             self._create_window()
+        elif key == "screen_shake" and not value and self.gpu is not None:
+            self.gpu.pulse(0.0)
         elif key == "bindings" and isinstance(value, dict):
             self.input.apply_bindings(value)
         elif key == "pad_bindings" and isinstance(value, dict):
@@ -417,6 +471,12 @@ class Game:
             # kaliyordu.
             from src.art import caches
             caches.invalidate_all()
+        elif key in skins.SETTING_KEYS.values():
+            # Gorunus degisti: seritler ve animator onbellegi bayat. Canli
+            # animatorler `skins.generation` ile kendini yeniliyor.
+            if skins.apply_settings(self.settings):
+                from src.art import caches
+                caches.invalidate_all()
         # Ses ve sarsinti ayarlarini sahneler kendi okur; burada zorlamiyoruz.
 
     def _apply_language(self, code: object) -> None:
@@ -567,6 +627,7 @@ class Game:
         if self.screen is None:
             return
         self.canvas.fill(palette.color("void"))
+        self._bloom_source = None
         self.scenes.draw(self.canvas)
         # Post-fx sahneden SONRA, parlaklik ondan da sonra: vinyet
         # bolumun atmosferi, parlaklik oyuncunun monitoru. Imlec ve
@@ -578,6 +639,27 @@ class Game:
         self._draw_cursor()
         self.present()
 
+    @property
+    def gpu_bloom_active(self) -> bool:
+        return self.gpu is not None and self._gpu_bloom_strength() > 0
+
+    def mark_bloom_source(self, surface: pygame.Surface) -> None:
+        """Sahne dunyayi cizdi, arayuzu henuz cizmedi: GPU isimasi buradan.
+
+        Yazilim isimasi (`bloom.apply`) ayni anda uygulaniyor; GPU yolu
+        sunumda calistigi icin o ana kadar tuvale eklenen her sey - HUD,
+        diyalog, duraklatma menusu - parliyordu (r5'te gorulen kusur).
+        Isaretlemeyen sahne (menu, ara sahne) yazilim yolundaki gibi
+        isimasiz.
+        """
+        if self.gpu_bloom_active:
+            self._bloom_source = pygame.image.tobytes(surface, "RGBA")
+
+    def _gpu_bloom_strength(self) -> float:
+        # Atmosfer kapalıyken yazılım yolundaki gibi ışıma da kapanır.
+        return (float(self.settings.get("gpu_bloom", 1.0))
+                * float(self.settings.get("postfx", 1.0)))
+
     def present(self) -> None:
         """Tuvali ekrana olcekleyip **basar**.
 
@@ -588,22 +670,27 @@ class Game:
         """
         if self.screen is None:
             return
+        # VIDEORESIZE gelmese bile iki yol da aynı dikdörtgeni kullanır.
+        if self._window_size() != self._viewport_for_size:
+            self._recompute_viewport()
+        if self.gpu is not None:
+            try:
+                source = self._bloom_source
+                self.gpu.draw(self.canvas, self.viewport,
+                              bloom=self._gpu_bloom_strength() if source else 0.0,
+                              bloom_source=source,
+                              crt=self.settings.get("crt", "off"))
+                pygame.display.flip()
+                return
+            except Exception as exc:
+                self._log_gpu_error(exc)
+                self._create_window(allow_gpu=False)
         self.screen.fill((0, 0, 0))
         if self.viewport.size == self.canvas.get_size():
             self.screen.blit(self.canvas, self.viewport.topleft)
         else:
             # Tam sayi olceklemede `scale` en hizli ve en keskin yol.
             # smoothscale burada YASAK - piksel art bulaniklasir.
-            # **Her karede dogrula.** `VIDEORESIZE` her zaman gelmiyor -
-            # ozellikle `set_mode` ile programatik kip degisiminde. Bayat
-            # bir gorunum, pencereden BUYUK bir yuzey uretip her karede
-            # olceklemek demek: ekran kirpilir ve oyun "donar" (ses
-            # devam ettigi icin tam olarak oyle gorunur).
-            #
-            # Karsilastirma iki tamsayi; maliyeti yok, kazanci butun bir
-            # hata sinifinin kapanmasi.
-            if self.screen.get_size() != self._viewport_for_size:
-                self._recompute_viewport()
             scaled = pygame.transform.scale(self.canvas, self.viewport.size)
             self.screen.blit(scaled, self.viewport.topleft)
         pygame.display.flip()
@@ -694,4 +781,5 @@ class Game:
         # Cozulemeyen dil anahtarlarini kapanista bildir: eksik ceviri
         # sessizce gecmesin (font'un eksik glif davranisiyla ayni mantik).
         i18n.report_missing()
+        self._release_gpu()
         pygame.quit()

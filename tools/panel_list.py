@@ -23,6 +23,12 @@ from pathlib import Path
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
+# Arac oyuncunun gercek kaydina ASLA dokunmaz (DEVIR 6.25). Bolum
+# sahneleri acilista kayda yaziyor (_stamp_progress); 11.12.2026'da
+# shot.py bu yuzden Arda'nin B11 kaydini B3'e cekti.
+if "LORE_SAVE_DIR" not in os.environ:
+    import tempfile
+    os.environ["LORE_SAVE_DIR"] = tempfile.mkdtemp(prefix="lore_tool_")
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))

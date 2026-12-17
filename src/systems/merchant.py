@@ -13,13 +13,13 @@ devam ediyordu, harcanacak yeri yoktu.
 ## Neden yeni bir karakter degil
 
 Bekci zaten "konusmayan, savasmayan, ticaret yapan varlik"
-(`candle_keeper.py`). Onun B6, B9, B12 ve B15'te **yeniden** belirmesi
+(`candle_keeper.py`). Onun B7, B12 ve B16'da **yeniden** belirmesi
 bir dukkan zincirinden fazlasi: oyuncu uc bolum asagida ayni kukuletali
 sekli goruyor ve "bu nasil buraya indi?" diye soruyor. Korku katmaninin
 istedigi tekinsizlik (`docs/korku.md` - "dusman olmayan varliklar
 yalnizligi derinlestirir") bedavaya geliyor.
 
-Tabagi kucuk: yalnizca sarf malzemeleri - ok, bomba ve **Eski Kalkan**
+Tabakta durağa özgü tılsımlar ve ortak sarf malzemeleri var: ok, bomba ve **Eski Kalkan**
 (ilk darbeyi karsilayip kirilan tek kullanimlik; Arda 25.09.2026:
 *"koruyucu mum olmasin, kalkan veya zirh olsun"*). Sonmez Fitil ve
 Koruyucu Mum tezgahtan kalkti: ikisinin de oyunda hicbir etkisi yoktu.
@@ -38,17 +38,26 @@ Iki durumda da zemine oturtuluyor; zemin bulunamazsa bekci konmuyor.
 """
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import pygame
 
-from src.config import (CANDLE_KEEPER_PRICE_ARROWS, CANDLE_KEEPER_PRICE_BOMB,
-                        LEGACY_CANDLE_REFUND, LEGACY_WICK_REFUND,
-                        SHIELD_PRICE, TILE_SIZE)
+from src.config import (
+    CANDLE_KEEPER_PRICE_ARROWS, CANDLE_KEEPER_PRICE_BOMB, CANDLE_KEEPER_PRICE_TORCH,
+    ECHO_REPAIR_PRICE, ECHO_TIER_CLEAR, FAINT_ECHO_PRICE, FIRST_SPARK_PRICE,
+    IRON_KNOT_PRICE, KESTREL_PRICE, LAST_EMBER_PRICE, LEGACY_CANDLE_REFUND,
+    LEGACY_WICK_REFUND, QUIVER_PRICE, SHIELD_PRICE, TILE_SIZE,
+)
 from src.core.input import Action
 from src.entities.candle_keeper import DEFAULT_CANDLES, CandleKeeper
-from src.systems import consumables, economy
+from src.systems import charms, consumables, economy
 from src.systems.economy import TradeOffer
+from src.systems.save import write_save
 from src.ui import shop
 from src.ui.i18n import t
+
+if TYPE_CHECKING:
+    from src.scenes.play import PlayScene
 
 # Gezgin tabagi - B3'un sarf teklifleriyle **ayni anahtar ve fiyat**.
 # Fiyat farkli olsaydi oyuncu B3'te "ucuzmus" diye stok yapmayi ogrenirdi.
@@ -63,6 +72,58 @@ TRAVEL_OFFERS: tuple[TradeOffer, ...] = (
                repeatable=True, item=consumables.BOMB, amount=1),
     SHIELD_OFFER,
 )
+
+# Yanki onarimi (docs/ekonomi-uretim.md §1: "Nefes bolumu beklemeden kademe
+# geri al", 120). Belgede vardi, tezgahta yoktu: olen oyuncu kademesini
+# ancak 20 combo ya da kontrol noktasiyla geri alabiliyordu. Bekci MOR
+# alevli - Yanki'yi onaran sey de o; tekinsiz ama tutarli. Yalnizca Rey'in
+# tabaginda (`offers_for`).
+ECHO_REPAIR = "echo_repair"
+ECHO_REPAIR_OFFER = TradeOffer("buy_echo_repair", ECHO_REPAIR_PRICE,
+                               "trade.echo_repair", repeatable=True,
+                               effect=ECHO_REPAIR)
+
+
+def _charm_offer(key: str, cost: int) -> TradeOffer:
+    return TradeOffer("buy_" + key, cost, charms.CHARMS[key].label_key, charm=key)
+
+
+TORCH_OFFER = TradeOffer("candle_keeper_torch", CANDLE_KEEPER_PRICE_TORCH, "trade.torch")
+QUIVER = _charm_offer(charms.QUIVER, QUIVER_PRICE)
+FIRST_SPARK = _charm_offer(charms.FIRST_SPARK, FIRST_SPARK_PRICE)
+KESTREL = _charm_offer(charms.KESTREL, KESTREL_PRICE)
+IRON_KNOT = _charm_offer(charms.IRON_KNOT, IRON_KNOT_PRICE)
+FAINT_ECHO = _charm_offer(charms.FAINT_ECHO, FAINT_ECHO_PRICE)
+LAST_EMBER = _charm_offer(charms.LAST_EMBER, LAST_EMBER_PRICE)
+
+# B7 ve B16 sahnelerindeki mevcut gezginler de altı parçaya erişim sağlar.
+# Yalniz Bekci'nin GERCEKTEN durdugu bolumler: B3 (kendi sahnesi), B7,
+# B12, B16 (`merchant_tile`). B6/B9/B15 girdileri vardi ama o bolumlerde
+# bekci yok - ulasilamaz teklifti (Faz 4 kesfi, 16.12.2026). Tilsimlarin
+# hepsi asagidaki duraklarda zaten satiliyor.
+# Fiyat egrisi duraktan duraga yukseliyor (300 -> 400 -> 600 -> 800).
+_SPECIALS: dict[int, tuple[TradeOffer, ...]] = {
+    3: (QUIVER,),
+    7: (FIRST_SPARK, KESTREL),
+    12: (IRON_KNOT, FAINT_ECHO),
+    16: (LAST_EMBER,),
+}
+
+
+def offers_for(scene: PlayScene) -> tuple[TradeOffer, ...]:
+    """B3'te meşale ilk sırada kalır. Yankı teklifleri yalnız Rey'e açılır."""
+    chapter = getattr(scene, "chapter_number", None)
+    offers = (TORCH_OFFER,) + TRAVEL_OFFERS if chapter == 3 else TRAVEL_OFFERS
+    special = _SPECIALS.get(chapter, ())
+    if getattr(scene, "echo", None) is not None:
+        return offers + (ECHO_REPAIR_OFFER,) + special
+    return offers + tuple(offer for offer in special if offer != FAINT_ECHO)
+
+
+def echo_whole(save_data) -> bool:
+    """Kademe zaten BERRAK mi (onarilacak bir sey yok)."""
+    return getattr(save_data, "echo_tier", ECHO_TIER_CLEAR) >= ECHO_TIER_CLEAR
+
 
 # Eski tezgahin etkisiz iki tekil urunu: bayrak -> iade edilecek altin.
 _LEGACY_OFFERS: dict[str, int] = {
@@ -99,7 +160,7 @@ THREAT_RANGE = 150.0
 
 
 # --- Satin alma (B3 ve gezgin ortak) -----------------------------------------
-def buy(scene, offer: TradeOffer) -> bool:
+def buy(scene: PlayScene, offer: TradeOffer) -> bool:
     """Tek satin alma kurali. Basarili olursa `True`.
 
     Siralama onemli: once "alabilir mi" sorulari, SONRA altin dusuyor.
@@ -107,6 +168,11 @@ def buy(scene, offer: TradeOffer) -> bool:
     (`consumables.add` `MAX_CARRY`de kirpiyordu).
     """
     data = scene.save_data
+    if offer.effect == ECHO_REPAIR:
+        return _buy_echo_repair(scene, offer)
+    if offer.charm and offer not in offers_for(scene):
+        scene.game.play_sound("ui_deny")
+        return False
     if economy.already_bought(data, offer):
         scene.show_toast(t("chapter03.already_bought"))
         scene.game.play_sound("ui_deny")
@@ -135,8 +201,38 @@ def buy(scene, offer: TradeOffer) -> bool:
                            name=t(offer.label_key), count=total), frames=160)
     else:
         economy.mark_bought(data, offer)
+        if offer.charm and not _save_charm(scene, offer):
+            return False
         scene.show_toast(t(offer.label_key), frames=160)
     scene.game.play_sound("chest_open")
+    return True
+
+
+def _save_charm(scene: PlayScene, offer: TradeOffer) -> bool:
+    """Kalıcı ekipman ve bedeli aynı kayıtta. Başarısız yazımda satışı geri al."""
+    data = scene.save_data
+    if write_save(data):
+        scene.player.equip(offer.charm)
+        return True
+    data.gold += offer.cost
+    data.flags.pop(offer.key)
+    data.charms.remove(offer.charm)
+    scene.show_toast(t("shop.save_failed"))
+    scene.game.play_sound("ui_deny")
+    return False
+
+
+def _buy_echo_repair(scene, offer: TradeOffer) -> bool:
+    """Bir kademe geri. Tavan BERRAK - dolu kademeye para alinmaz."""
+    if scene.echo is None or echo_whole(scene.save_data):
+        scene.show_toast(t("shop.echo_whole"))
+        scene.game.play_sound("ui_deny")
+        return False
+    if not economy.spend(scene.save_data, offer.cost):
+        scene.show_toast(t("chapter03.not_enough_gold"))
+        scene.game.play_sound("ui_deny")
+        return False
+    scene.repair_echo()
     return True
 
 
@@ -164,13 +260,14 @@ class TravellingMerchant:
             scene.game.play_sound("ui_deny")
             return
         if self.open:
-            self.index = shop.step_index(inp, self.index, len(TRAVEL_OFFERS))
+            offers = offers_for(scene)
+            self.index = shop.step_index(inp, self.index, len(offers))
             if inp.pressed(Action.UP) or inp.pressed(Action.DOWN):
                 scene.game.play_sound("ui_tick")
             if shop.wants_close(inp) or not self.near(scene.player):
                 self.open = False
             elif shop.wants_buy(inp):
-                buy(scene, TRAVEL_OFFERS[self.index])
+                buy(scene, offers[self.index])
             return
         if scene.player.dead or threatened or not self.near(scene.player):
             return
@@ -186,7 +283,7 @@ class TravellingMerchant:
 
     def draw_panel(self, surface: pygame.Surface, scene) -> None:
         if self.open:
-            shop.draw(surface, TRAVEL_OFFERS, self.index, scene.save_data,
+            shop.draw(surface, offers_for(scene), self.index, scene.save_data,
                       "shop.title_travel", scene.game.input, scene.game.frame)
 
 
@@ -234,4 +331,9 @@ def candles_for(scene) -> int:
     turuyor - her bolume elle bir sayi yazmak birinin unutulmasiydi.
     """
     chapter = getattr(scene, "chapter_number", 0) or 0
-    return max(1, DEFAULT_CANDLES - max(0, chapter - 3) // 4)
+    base = max(1, DEFAULT_CANDLES - max(0, chapter - 3) // 4)
+    # Sonmus Mumlar (Faz 4): teslim edilen her kutuk tabaga bir mum
+    # olarak geri donuyor - eksilen mumlar oyuncunun elinde tamamlanir.
+    from src.systems import quests
+    given = quests.done_count(getattr(scene, "save_data", None), "spent_candles")
+    return min(DEFAULT_CANDLES, base + given)

@@ -149,15 +149,17 @@ def main() -> int:
     # --- 2. Ayarlar ---------------------------------------------------------
     print("\n--- ayarlar ---")
     settings = Settings()
-    # Dort sekme: Goruntu, Ses, Oynanis, **Tuslar**. Sonuncusu
+    # Bes sekme: Goruntu, Ses, Oynanis, Karakter, **Tuslar**. Tuslar
     # 30.08.2026'da eklendi (`CLAUDE.md` 10'un bastan zorunlu tuttugu tus
-    # yeniden atama). Sayiyi degil **hangi sekmeler oldugunu** sinamak
-    # daha bilgilendirici: bir sekme yanlislikla dusetse sayi yine
-    # tutabilir.
+    # yeniden atama), Karakter 17.12.2026'da (gorunus secimi,
+    # `tests/test_skins.py`). Sayiyi degil **hangi sekmeler oldugunu**
+    # sinamak daha bilgilendirici: bir sekme yanlislikla dusetse sayi
+    # yine tutabilir.
     tab_keys = [key for key, _ in TABS]
     check(tab_keys == ["settings.tab_display", "settings.tab_audio",
-                       "settings.tab_gameplay", "settings.tab_controls"],
-          "dort sekme, dogru sirada", ", ".join(tab_keys))
+                       "settings.tab_gameplay", "settings.tab_character",
+                       "settings.tab_controls"],
+          "bes sekme, dogru sirada", ", ".join(tab_keys))
 
     shake_option = next(o for o in DISPLAY_OPTIONS
                         if getattr(o, "key", "") == "screen_shake")
@@ -295,6 +297,10 @@ def main() -> int:
 
     select.index = 1
     select._confirm()
+    # 17.12.2026: karakterden sonra gorunus secimi (`src/ui/skin_select.py`);
+    # kayit onun onayinda yaziliyor. Akisin tamami `tests/test_skins.py`.
+    game.scenes._flush()
+    game.scenes.current._confirm()
     saved, _ = read_save()
     check(saved is not None and saved.character == "ardo",
           "secilen karakter kaydedildi",

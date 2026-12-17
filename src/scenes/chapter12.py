@@ -185,7 +185,7 @@ class Chapter12Scene(PlayScene):
         if mark.kind == "cache":
             # Erzak: `docs/yapi.md` *"senin icin birakilmis erzak"*.
             # Kucuk - bu bir odul degil bir jest.
-            self.earned_gold += CACHE_GOLD
+            self.award_gold_once(f"cache:{int(mark.y)}", CACHE_GOLD)
             self.pickup_juice(gold=True)
         if mark.kind == "figure":
             # ★ Bolumun tepesi. Kolye burada isiniyor - ayni ses
@@ -282,8 +282,6 @@ class Chapter12Scene(PlayScene):
         if data is not None:
             data.chapter = 12
             data.chapter_name = "chapter.letter"
-            data.playtime_frames += self.frames
-            data.secrets_found += self.marks_found
 
         from src.scenes.chapter13 import Chapter13Scene
         self.scenes.push(

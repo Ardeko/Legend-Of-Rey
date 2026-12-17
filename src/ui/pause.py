@@ -23,10 +23,9 @@ from src.ui.i18n import t
 from src.ui.widgets import Menu, MenuItem, blur, panel
 
 PANEL_WIDTH = 168
-# Bes oge + ANA MENU oncesindeki bosluk. Kisa tutunca son satir cerceveyi
-# kesiyordu - panel yuksekligi menu icerigiyle birlikte hesaplanmali.
-# YETENEKLER eklenince (25.09.2026) bir satir (18) buyudu.
-PANEL_HEIGHT = 146
+# Alti oge + ANA MENU oncesindeki bosluk. GOREVLER icin bir satir
+# (18 piksel) daha gerekiyor ki son satir cerceveyi kesmesin.
+PANEL_HEIGHT = 164
 MENU_Y = INTERNAL_HEIGHT // 2 - 38
 BLUR_FACTOR = 4
 
@@ -47,6 +46,7 @@ class PauseScene(Scene):
             MenuItem("pause.resume", self._resume),
             MenuItem("pause.equipment", self._open_equipment),
             MenuItem("pause.skills", self._open_skills),
+            MenuItem("pause.quests", self._open_quests),
             MenuItem("pause.settings", self._open_settings),
             MenuItem("pause.main_menu", self._ask_quit, gap_before=True),
         ], INTERNAL_WIDTH // 2, MENU_Y, width=120,
@@ -84,6 +84,10 @@ class PauseScene(Scene):
         from src.ui.skill_tree import SkillTreeScene
         self.scenes.push(SkillTreeScene, save_data=self.save_data,
                          tree=skilltree, play=self.scenes.find(PlayScene))
+
+    def _open_quests(self) -> None:
+        from src.ui.quest_journal import QuestJournalScene
+        self.scenes.push(QuestJournalScene, save_data=self.save_data)
 
     def _resume(self) -> None:
         self.scenes.pop()
@@ -123,7 +127,7 @@ class PauseScene(Scene):
         if not self._save_succeeded:
             return
         from src.ui.menu import MainMenuScene
-        self.scenes.set_root(MainMenuScene)
+        self.scenes.set_root(MainMenuScene, saved=True)
 
     # --- Dongu --------------------------------------------------------------
     def handle_event(self, event: pygame.event.Event) -> None:

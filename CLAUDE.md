@@ -39,6 +39,8 @@ Kafasının içindeki sesler yüzünden lanetli sayılan Rey, kaçırılan karde
 | `docs/plan-yetenek-agaci.md` | Yetenek ağacı — bölümlere yayılan puanlar, 3. kademe seçimi, yeni hareketler. **Uygulandı (25.09.2026)** |
 | `docs/plan-kalkan.md` | Eski Kalkan (tek kullanımlık) ve son şansın bağlanması. **Uygulandı (25.09.2026)** |
 | `docs/plan-gorsel-his.md` | Görsel/his planı — Aşama 3 (akıcı animasyon) uygulandı, diğerleri öneri |
+| **`docs/plan-buyuk-gecis.md`** | Büyük geçiş yol haritası (11.12.2026) — kayıt bütünlüğü, Yankı 2.0, ekonomi, yan görevler, UX/UI, görsel. Faz başına durum tablosu |
+| `docs/plan-kiyafet.md` | Mağazadan alınan kıyafetler (Ardo + Rey). **İPTAL (17.12.2026)** — çok uzun sürdüğü için Arda vazgeçti; maliyet dökümü olarak duruyor |
 
 > **Tablo 08.09.2026'da onarıldı.** Devir satırı tablonun *ortasında*
 > duruyordu ve tabloyu ikiye bölüyordu — alt yarısı Markdown'da tablo
@@ -83,12 +85,20 @@ Kısacası: sistem altyapısında özgürsün, içerik üretiminde sıralısın.
 | Zaman birimi | **Kare (frame)**, saniye değil | Tüm dövüş değerleri karede |
 | Kayıt formatı | JSON | |
 | Python | 3.11+ | |
-| Bağımlılık | `pygame-ce` + `numpy` | Başka kütüphane ekleme, önce sor |
+| Bağımlılık | `pygame-ce` + `numpy` + `moderngl` | Başka kütüphane ekleme, önce sor |
 
 > **numpy onaylandı (21.08.2026).** Hem `tools/` boru hattında (quantize, shade,
 > outline — bu belgenin kendi önerisi) hem de çalışma zamanında (parçacık
 > alanı, ışık maskesi, tilemap) kullanılıyor. Parçacıkları saf Python'da
-> güncellemek kare bütçesini yiyordu. Üçüncü bir kütüphane hâlâ izne tabi.
+> güncellemek kare bütçesini yiyordu.
+>
+> **moderngl onaylandı (16.12.2026).** Arda: *"moderngl'i de ekle"*. Yalnız
+> **sunum** katmanında (`src/core/gpu.py`): 480×270 tuval dokuya yazılır,
+> en yakın komşu ile tam sayı kata basılır (piksel farkı sıfır, test
+> ediliyor), üstüne GPU bloom, bitirici/öldürücüde 1 piksellik kromatik
+> nabız (sarsıntı kapalıysa yok) ve isteğe bağlı CRT tarama çizgisi. GL
+> açılamazsa oyun yazılım yoluna döner; ayar `gpu` kapalıyken de. Oyun
+> mantığı ve çizimin kendisi hâlâ pygame. Dördüncü bir kütüphane izne tabi.
 
 **Ölçekleme:** Her şey 480×270 yüzeye çizilir, sonra ekrana `pygame.transform.scale` ile büyütülür. `smoothscale` KULLANMA — piksel art bulanıklaşır.
 
@@ -190,6 +200,34 @@ def draw_creature(surf, palette, body_type, pose): ...
 ```
 
 Böylece Rey, Ardo ve muhafızlar **aynı iskeletten** çıkar. Tutarlılık garanti, varyasyon ucuz.
+
+> **AI sprite istisnası (16.12.2026).** Arda: *"kılıç, balta, düşman ve
+> dost karakterler için imagegen … tüm assetleri üretebilirsin"*. Bir
+> karakterin **bütün kullanılan durumları** AI şeridiyle hazırsa
+> `assets/sprites/<ad>/<durum>.png` olarak konur ve prosedürel karelerin
+> yerine geçer (`src/art/sprite_override.py`). Şartlar: şerit tek
+> referanstan **tek seferde** üretilir, `tools/import_frames.py`'den geçer
+> (prosedürel karakterden ölçülen ayak satırı + gövde çapası, ortak ölçek,
+> 37 renk, 1 px kontur); hücre boyu ve dövüş kare bütçesi değişmez; yarım
+> karakter (bazı durumlar AI, bazıları prosedürel) **konmaz**. Uygulananlar:
+> Kaynak/Çağıran (B14, B18), **Rey + Ardo, 12 silah varyantının 12'si**
+> (`tools/import_heroes.py`; gövde ölçüsü silahsız karakterden —
+> `tests/test_import_frames.py`) ve **kadro: 10 düşman tipi, Kalachev,
+> Cemo, Jet** (`tools/import_cast.py`, karakter başına tek sayfa;
+> kullanılan durumlar `import_cast.USED`, test `test_no_half_cast`).
+> Geri almak = klasörü silmek.
+>
+> **Görünüşler (17.12.2026).** Rey ve Ardo'nun birden fazla **tam** seti
+> seçilebilir. Seçim yeni oyunda "Nasıl görünmek istersin?" ekranında,
+> sonradan Ayarlar > KARAKTER sekmesinde (`src/art/skins.py`).
+> - Varsayılan setler `assets/sprites/<varyant>/` altında.
+> - Seçmeli bir AI seti `assets/sprites/skins/<ad>/<varyant>/` altına
+>   konur.
+> - *Klasik* görünüş prosedüreldir.
+> - Yeni bir set ancak 6 varyantın 6'sı tamsa kayda eklenir
+>   (`tests/test_skins.py`).
+> - Siluet eşiği varsayılan çiftte %22. Oyuncunun bilerek seçtiği
+>   görünüşte %15'e iner; bunu Arda Sakallı Ardo için onayladı.
 
 ### Stil sözleşmesi — istisnasız
 - **Işık kaynağı her zaman sol üstten**

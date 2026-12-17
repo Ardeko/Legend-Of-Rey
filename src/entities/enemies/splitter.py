@@ -120,7 +120,10 @@ class Splitter(Shambler):
             child.aware = True
             child.body.vx = side * SPLITTER_SPLIT_PUSH
             child.body.vy = -1.4
-            scene.enemies.append(child)
+            # Parcalar altin dusurmez: deger ana govdenin bolundugu
+            # anda bir kez dokuluyor (`summon_minion`), yoksa bir
+            # Bolunen dort kat odul verirdi.
+            self.summon_minion(child)
         # Ana govde yok oluyor - iki parca onun yerine geciyor.
         self.health = 0
         self.die()

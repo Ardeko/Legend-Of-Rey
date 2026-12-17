@@ -13,19 +13,30 @@ sinirlari. Dongu, hasar cozumu, kalicilik ve kancalarin tamami burada.
 from __future__ import annotations
 
 import math
+import random
+import sys
 
 import pygame
 
 from src.art import bloom, palette, projectiles
 from src.art.ambience import Ambience
 from src.art.particles import ParticleField
+from src.combat import burn
+from src.world.quest_spots import QuestSpotField
+from src.world.vaults import VaultField
 from src.combat.attack_token import AttackTokenManager
 from src.combat.hitbox import Hitbox, HitboxManager, Team
 from src.config import (
+    BLOOD_BOND_HEAL, EMBER_WRIST_COMBO, RETURNING_ARROW_AMOUNT,
+    RUSTED_KEY_PERIOD, RUSTED_KEY_RANGE, STILL_WATER_COOLDOWN,
+    STILL_WATER_FRAMES, HALF_MAP_BEAT_DELAY,
+    BREATH_CHAPTERS, BREATH_MOUTH_DROP, BREATH_PERIOD,
     SENSE_BETRAYAL_DELAY, SENSE_BETRAYAL_RANGE,
     COMBO_THRESHOLD_HIGH, COMBO_THRESHOLD_MID, DEATH_SCREEN_DELAY,
+    ECHO_EXPOSE_FRAMES, ECHO_MOMENT_SLOW_STEP, LIE_EXPOSE_DISTANCE,
+    GOLD_ENEMY_MAX, GOLD_ENEMY_MIN,
     HARD_LAND_AIR_FRAMES, LAST_CHANCE_PER_LEVEL,
-    INTERNAL_WIDTH, NECKLACE_BEAT_MIN_WARMTH, SKILL_BURST_COOLDOWN,
+    NECKLACE_BEAT_MIN_WARMTH, SKILL_BURST_COOLDOWN,
     SKILL_BURST_DAMAGE, SKILL_BURST_KNOCKBACK, SKILL_BURST_POISE,
     SKILL_BURST_SIZE, TILE_SIZE,
 )
@@ -37,8 +48,13 @@ from src.core.scene import Scene
 from src.entities.character_stats import ARDO, REY
 from src.entities.kalachev import WOUND_FLAG as KALACHEV_WOUND_FLAG
 from src.entities.player import Player
-from src.systems import abilities, consumables, horror, loyalty, skilltree
+from src.systems import (abilities, charms, consumables, horror, loyalty,
+                         quests, skilltree)
 from src.systems.compass import Compass
+from src.art.impact_marks import HurtPulse, ImpactMarks
+from src.world.coins import CoinField
+from src.world.gold_cache import (GoldCache, LootLedger, draw_cache,
+                                   split_death_gold)
 from src.systems.echo import Answer, EchoState
 from src.systems.tracking import BLOOD, SCORCH, TraceField, TrackingState
 from src.systems.save import read_save, write_save
@@ -48,7 +64,9 @@ from src.systems.breath import Breath
 from src.systems.lies import LieLedger
 from src.systems.phantom import Phantom
 from src.ui.dialogue import ECHO, Dialogue, Line
-from src.ui import text
+from src.ui import ui_scale
+from src.ui import damage_numbers
+from src.ui.damage_numbers import DamageNumbers
 from src.ui.hud import HUD
 from src.ui.interact_prompt import InteractPrompts
 from src.ui.i18n import t
@@ -122,6 +140,14 @@ class PlayScene(Scene):
         """
         raise NotImplementedError
 
+    def _configure_shake(self) -> None:
+        shake = float(self.game.settings.get("screen_shake", 1.0))
+        self.juice.configure(shake_enabled=shake > 0.0, shake_scale=shake)
+
+    def on_resume(self) -> None:
+        # Duraklatma menüsünde değişen ayar bir sonraki darbeye yetişsin.
+        self._configure_shake()
+
     def on_enter(self, character: str = "rey", **kwargs: object) -> None:
         self.character = character
         # Yalnizca DEVAM ET bunu True verir. `main.py bolumN` ve bolum
@@ -134,11 +160,27 @@ class PlayScene(Scene):
         self.total_hits = 0
 
         self.particles = ParticleField()
+        # Dusen altin (docs/ekonomi-uretim.md §1) - sahneye ait, global yok.
+        self._loot_rng = random.Random()
+        self.coins = CoinField(self._loot_rng)
+        # Vurus hilali (V1) ve hasar kenar nabzi (V6) - plan-gorsel-his §4.
+        self.impact_marks = ImpactMarks()
+        self.hurt_pulse = HurtPulse()
+        # Hasar sayilari - ayarla acilir, varsayilan kapali (Faz 1 #12).
+        self.damage_numbers = DamageNumbers()
+        # Olumde dusen altin + ganimet defteri (gdd §5). `restart` tasiyor;
+        # buradaki degerler yalnizca bolume ILK giriste gecerli.
+        self.ledger = LootLedger()
+        # Durgun Su tilsimi (Faz 4): yavas dunya + bekleme.
+        self.still_water_frames = 0
+        self.still_water_cooldown = 0
+        self.gold_cache: GoldCache | None = None
+        self._returning_gold = CoinField(self._loot_rng)
+        self._last_ground: tuple[float, float] | None = None
         self.juice = Juice(self.game, spawn_particles=self._emit_particles)
-        # Ekran sarsintisi ayarlardan gelir - erisilebilirlik icin kapatilabilir.
-        shake = float(self.game.settings.get("screen_shake", 1.0))
-        self.juice.configure(shake_enabled=shake > 0.0, shake_scale=shake)
-        self.hitboxes = HitboxManager(on_hit=self.on_hit)
+        self._configure_shake()
+        self.hitboxes = HitboxManager(on_hit=self.on_hit,
+                                      on_graze=self.on_graze)
         # Ayni anda en fazla 2 dusman saldirabilir.
         self.tokens = AttackTokenManager()
         self.camera = Camera()
@@ -268,6 +310,13 @@ class PlayScene(Scene):
             from src.systems import merchant
             self.merchant = merchant.place(self, self.merchant_offset)
         self.shrine = self._make_shrine()
+        # Kalici ganimet defteri: DEVAM ET'te acilmis sandiklar bos gelir
+        # (`restart` kendi defterini bunun ustune yaziyor - o zaten tam).
+        self._load_loot()
+        # Yan gorev nesneleri (Faz 4) - isaret, kutuk, zula, ates.
+        self.quest_spots = QuestSpotField(self.chapter_number, self.save_data)
+        self.vaults = VaultField(self.chapter_number, self.save_data)
+        self._half_map_beat = 0
 
         # Mermiler duvarda olsun: `setup()` tilemap'i kurdu.
         self.hitboxes.tilemap = self.tilemap
@@ -275,6 +324,8 @@ class PlayScene(Scene):
         # gri tugla vardi, asagi inmek gorsel olarak hissedilmiyordu.
         from src.art.tileset import theme_for
         self.tilemap.theme = theme_for(self.chapter_number or 0)
+        from src.art import decor
+        self.tilemap.decor = decor.set_for(self.chapter_number or 0)
 
         # Yetenek agacindan acilanlar oyuncuya biniyor. `setup()`'tan
         # SONRA: oyuncu orada yaratiliyor. Duz bonuslar (can, pencere,
@@ -283,6 +334,11 @@ class PlayScene(Scene):
             self._restore_abilities()
             self.player.apply_skills(getattr(self.save_data, "skills", ()))
             self._equip_saved_weapon()
+            # Kazanilmis/satin alinmis tilsimlar (16.12.2026). Kayda
+            # yaziliyordu ama hicbir bolum girisi takmiyordu: B2'nin Kanli
+            # Bilegi B3'te etkisini yitiriyordu.
+            charms.equip_saved(self.player, getattr(self.save_data, "charms", ()))
+            self._sync_quest_rewards(announce=False)
         self.refresh_skills()
 
         self.camera.set_bounds(self.tilemap.bounds)
@@ -438,13 +494,202 @@ class PlayScene(Scene):
     def gold(self) -> int:
         return self.save_data.gold if self.save_data else 0
 
+    def _carry_progress(self) -> dict:
+        """Olumu ATLATMASI gereken kayit alanlari (11.12.2026).
+
+        `on_enter` kaydi diskten yeniden okuyor; bellekte degisen her sey
+        siliniyordu. Altin bilerek tasinmiyor: sandiklar da yeniden
+        kapaniyor, tasinsaydi olerek altin kasilabilirdi. Tasinanlar
+        oyuncunun **bedelini odedigi** seyler: Yanki kademesi, olum sayisi,
+        oynanan sure.
+
+        **16.12.2026:** altin artik tasiniyor - ama yalnizca olumde dusen
+        %30'dan sonra kalan (`on_player_died`), ve ciftlik kapali:
+        `LootLedger` yeniden dogan dusmanin ve yeniden kurulan sandigin
+        altinini sifirliyor (Arda: *"yeniden doganlar altin dusurmesin"*).
+        """
+        data = self.save_data
+        if data is None:
+            return {}
+        return {
+            "echo_tier": self.echo.tier if self.echo is not None else data.echo_tier,
+            "deaths": data.deaths,
+            "playtime_frames": data.playtime_frames,
+            "gold": data.gold,
+            # Bulunan gorev adimi bedeli odenmis bir sey (Faz 4).
+            "quest_flags": quests.carried_flags(data),
+            # Bolumun kendi "bir kez olur" bayraklari (B9 guven sahnesi).
+            "scene_flags": {key: data.flags[key]
+                            for key in self.carried_flag_keys
+                            if key in data.flags},
+        }
+
+    def _restore_progress(self, carried: dict) -> None:
+        data = self.save_data
+        if data is None or not carried:
+            return
+        data.deaths = max(data.deaths, carried["deaths"])
+        data.playtime_frames = max(data.playtime_frames,
+                                   carried["playtime_frames"])
+        data.echo_tier = carried["echo_tier"]
+        data.gold = carried.get("gold", data.gold)
+        quests.restore_flags(data, carried.get("quest_flags", {}))
+        data.flags.update(carried.get("scene_flags", {}))
+        self._sync_quest_rewards(announce=False)
+        # Olumden once bulunan isaret/zula yeniden kurulmasin.
+        self.quest_spots = QuestSpotField(self.chapter_number, data)
+        self.vaults = VaultField(self.chapter_number, data)
+        if self.echo is not None:
+            self.echo.tier = carried["echo_tier"]
+
+    # --- Yan gorevler (Faz 4, src/systems/quests.py) -----------------------
+    def quest_step(self, quest_key: str, step_key: str) -> bool:
+        """Bir gorev adimi yapildi. Ilk kezse True: ses + bildirim + odul.
+
+        Tek kapi: her bolum adimi buradan yaziyor, odul de buradan
+        veriliyor - bir bolum odulu unutamasin.
+        """
+        if not quests.mark(self.save_data, quest_key, step_key):
+            return False
+        self.game.play_sound("necklace_warm")
+        self.show_toast(t("journal.updated"), frames=150)
+        self._sync_quest_rewards(announce=True)
+        return True
+
+    def on_quest_mark_found(self, step: str) -> None:
+        """Cemo'nun isareti bulundu (`quest_spots`). Bolum ezebilir."""
+        self.say_player("line.quest_mark_rey", "line.quest_mark_ardo")
+
+    def rest_at_fire(self, x: float, feet_y: float, step: str) -> None:
+        """Yol boyu ates (Gorev 5): tam can + Yanki onarimi + adim.
+
+        Yanki onarimi tezgahtakiyle AYNI kapidan (`repair_echo`) - kayda
+        yazan tek yol o. B3/B8'in eski `restore()` cagrilari kancayi
+        atliyordu ve kazanilan kademe kayda gecmiyordu.
+        """
+        self.player.heal(self.player.max_health)
+        self.repair_echo()
+        self.juice.explosion(x, feet_y - 8, ImpactWeight.NORMAL)
+        self.particles.burst(x, feet_y - 8, 16, path="spark",
+                             speed=(0.4, 1.8), life=(20, 40))
+        self.game.play_sound("torch_light")
+        self.quest_step("roadside_fires", step)
+        if quests.is_complete(self.save_data, "roadside_fires"):
+            self.say_player("line.quest_fires_done_rey",
+                            "line.quest_fires_done_ardo")
+        else:
+            self.say_player("line.quest_fire_rey", "line.quest_fire_ardo")
+
+    def _arm_half_map_beat(self) -> None:
+        """Kalachev geldi; yarim harita bizdeyse az sonra bir isaret koyar.
+
+        Duraklar `quests.HALF_MAP`ta (B5, B6, B10, B13, B15). Hemen degil
+        `HALF_MAP_BEAT_DELAY` sonra: once gelisinin kendi ani yasansin.
+        """
+        data = self.save_data
+        step = f"b{self.chapter_number}"
+        if (data is None or not data.flags.get("ch04_half_map")
+                or step not in quests.KALACHEV_STOPS
+                or quests.is_done(data, "half_map", step)):
+            return
+        self._half_map_beat = HALF_MAP_BEAT_DELAY
+
+    def _update_half_map_beat(self) -> None:
+        if self._half_map_beat <= 0:
+            return
+        self._half_map_beat -= 1
+        if self._half_map_beat:
+            return
+        step = f"b{self.chapter_number}"
+        if not self.quest_step("half_map", step):
+            return
+        if step == "b15":
+            self.say_player("line.quest_map_half_rey",
+                            "line.quest_map_half_ardo")
+        else:
+            self.say_player("line.quest_map_mark_rey",
+                            "line.quest_map_mark_ardo")
+
+    def _sync_quest_rewards(self, announce: bool) -> None:
+        """Hak edilen gorev odulleri kayitta ve oyuncuda mi? Eksigi tamamla.
+
+        `announce=False`: bolum girisi / olum sonrasi - sessizce yerine
+        koy. Odul bayraktan turetiliyor (`quests.due_charms`), o yuzden
+        bu cagri kac kez yapilirsa yapilsin ikinci odul olmuyor.
+        """
+        data = self.save_data
+        if data is None:
+            return
+        for key in quests.due_charms(data):
+            if key not in data.charms:
+                data.charms.append(key)
+            if self.player.equip(key) and announce:
+                self.show_toast(t(charms.label_key(key)), frames=200)
+                self.game.play_sound("item_pickup")
+        for source in quests.due_points(data):
+            if skilltree.award(data, source) and announce:
+                self.show_toast(t("chapter_end.skill_point"), frames=200)
+        for quest in quests.QUESTS:
+            quests.claim_reward(data, quest.key)
+
+    def award_gold_once(self, key: str, amount: int) -> bool:
+        """Bolum basina BIR kez verilen altin (boss, erzak).
+
+        Boss arenasi olumden sonra yeniden kuruluyor; boss'u ikinci kez
+        yenmek ikinci bir odul olmamali. Verildiyse True.
+        """
+        if not self.ledger.claim_once(key):
+            return False
+        self.award_gold(amount)
+        return True
+
+    def award_gold(self, amount: int) -> None:
+        """Altin kazanildi - ozet ekrani ve KAYIT ayni yerden.
+
+        11.12.2026'ya kadar B7-B17 sandik altinini yalnizca bolum sonu
+        ekranina (`earned_gold`) yaziyordu, kayda hic eklemiyordu: HUD ve
+        dukkan B6'dan sonra donuk kaliyor, ozet ekrani oyuncunun sahip
+        olmadigi altini gosteriyordu. On yedi bolum ayri ayri yaziyordu;
+        biri unutuldu, sonra on biri.
+        """
+        if amount <= 0:
+            return
+        self.earned_gold = getattr(self, "earned_gold", 0) + amount
+        if self.save_data is not None:
+            self.save_data.gold += amount
+            # Altin ile defter AYNI anda kayda girmeli: biri yazilip oteki
+            # yazilmazsa ya altin ya odul iki kez gelir.
+            self._store_loot()
+
+    def _loot_flag(self) -> str:
+        return f"loot:b{self.chapter_number or 0}"
+
+    def _load_loot(self) -> None:
+        """Kayittaki defteri yukle ve acilmis sandiklari bosalt."""
+        data = self.save_data
+        raw = data.flags.get(self._loot_flag()) if data is not None else None
+        self.ledger = LootLedger.from_json(raw)
+        self.ledger.empty_chests(getattr(self, "chests", ()),
+                                 getattr(data, "charms", ()) or ())
+
+    def _store_loot(self) -> None:
+        """Defteri kayit bayragina yaz (diske duraklat/olum/bolum sonu)."""
+        data = self.save_data
+        if data is None or not self.chapter_number:
+            return
+        self.ledger.remember_chests(getattr(self, "chests", ()))
+        data.flags[self._loot_flag()] = self.ledger.to_json()
+
     @property
     def echo_tier(self) -> int:
         return self.save_data.echo_tier if self.save_data else 2
 
     # --- Dongu --------------------------------------------------------------
     def handle_event(self, event: pygame.event.Event) -> None:
-        if event.type != pygame.KEYDOWN:
+        # Kol dugmesi de (17.12.2026): yalnizca KEYDOWN dinleniyordu ve
+        # kolla oynayan biri ne duraklatabiliyor ne envanteri (RB)
+        # acabiliyordu - uc girdi yontemi esit (`CLAUDE.md` 9).
+        if event.type not in (pygame.KEYDOWN, pygame.JOYBUTTONDOWN):
             return
         # **Bolume ait bir bindirme aciksa ESC once ONU kapatir.**
         #
@@ -480,8 +725,10 @@ class PlayScene(Scene):
             self.scenes.push(EquipmentScene, save_data=self.save_data,
                              player=self.player)
             return
-        if event.key == pygame.K_r and self.player.dead:
-            self.restart()
+        # Olu iken R ile ANINDA yeniden baslatma kaldirildi (16.12.2026):
+        # R ayni zamanda FIRLAT'ti; olurken bomba atmaya calisan oyuncu
+        # olum ekranini gormeden sifirlaniyordu. Yeniden deneme artik
+        # yalnizca olum ekraninda (`DeathScene`).
 
     def restart(self) -> None:
         """Olumden sonra sahneyi bastan kurar.
@@ -536,9 +783,16 @@ class PlayScene(Scene):
         # tazelememeli, yoksa "bolum basina bir" kurali "deneme basina"
         # olurdu.
         last_chance = getattr(self, "last_chance_left", LAST_CHANCE_PER_LEVEL)
+        carried = self._carry_progress()
+        ledger, cache = self.ledger, self.gold_cache
         self._pending_resume = (room, x, y, entered)
         self.on_enter(character=self.character)
         self.last_chance_left = last_chance
+        self.ledger, self.gold_cache = ledger, cache
+        ledger.new_attempt()
+        ledger.empty_chests(getattr(self, "chests", ()),
+                            getattr(self.save_data, "charms", ()) or ())
+        self._restore_progress(carried)
         self.ghosts = ghosts
         self.checkpoint_bag = bag
         self._restore_bag(bag)
@@ -755,6 +1009,10 @@ class PlayScene(Scene):
     # sarsintisi ve parcaciklari once bitsin. Aninda acilirsa oyuncu neyle
     # oldugunu goremiyor.
     death_frames: int = 0
+    # Olumu atlatmasi gereken bolume ozel kayit bayraklari. `on_enter`
+    # kaydi diskten okuyor; burada adi gecen bayrak bellekte yazildiysa
+    # `restart` onu geri koyuyor (bkz. Chapter09Scene).
+    carried_flag_keys: tuple[str, ...] = ()
 
     def _update_death(self) -> None:
         if self.death_frames <= 0:
@@ -787,6 +1045,7 @@ class PlayScene(Scene):
         data.checkpoint = self.checkpoint_room
         data.checkpoint_x = self.checkpoint_x
         data.checkpoint_y = self.checkpoint_y
+        self._store_loot()
 
     def _update_room_drift(self) -> None:
         """Temizlenmis bir odaya donunce **bir sey degismis** oluyor.
@@ -834,6 +1093,12 @@ class PlayScene(Scene):
 
     def update(self) -> None:
         self.prompts.begin_frame()
+        # Oynanan sure HER KAREDE kayda (11.12.2026). Eskiden bolum sonunda
+        # `self.frames` ekleniyordu ama o sayac her olumde ve DEVAM ET'te
+        # sifirlaniyordu; duraklat > ana menu hic eklemiyordu, B1 ve epilog
+        # hic saymiyordu. Bir saatlik oyun kartta dakikalar gorunuyordu.
+        if self.save_data is not None:
+            self.save_data.playtime_frames += 1
         self._update_music()
         self._update_player()
         self._sync_abilities()
@@ -843,7 +1108,14 @@ class PlayScene(Scene):
         self._update_checkpoint()
         self._update_room_drift()
         self.tokens.update()
+        # Yanki Ani: dunya yavas. Dusmanlar her ECHO_MOMENT_SLOW_STEP
+        # karede bir ilerliyor; oyuncunun kare sayaclari (zincir, karsi
+        # vurus penceresi) normal hizda - baglayici degerler ayni.
+        self._update_charm_timers()
+        slowed = self._echo_slowed()
         for enemy in self.enemies:
+            if slowed and not enemy.dead:
+                continue
             enemy.update()
         self.enemies = [e for e in self.enemies if not e.remove]
 
@@ -856,8 +1128,13 @@ class PlayScene(Scene):
         })
 
         self.particles.update()
+        self._update_coins()
+        self._update_breath()
         self.juice.update()
-        self.camera.shake_offset = self.juice.shake.offset
+        self.camera.shake_offset = self.juice.camera_offset
+        self.impact_marks.update()
+        self.damage_numbers.update()
+        self.hurt_pulse.update()
         self.camera.update(self.player.body.center_x,
                            self.player.body.center_y - 6,
                            facing=self.player.facing,
@@ -871,17 +1148,27 @@ class PlayScene(Scene):
             self.merchant.update(self)
         if self.shrine is not None:
             self.shrine.update(self)
+        self.quest_spots.update(self)
+        self.vaults.update(self)
+        self._update_half_map_beat()
         if self.echo is not None:
             self.echo.update(self.echo_held())
             self._update_echo_audio()
             if self.game.input.pressed(Action.ECHO_ASK):
                 self.on_echo_ask()
+            self._update_echo_hints()
         if self.tracking is not None:
             # **Ayni tus.** Rey'de Yanki, Ardo'da Iz Surme. Girdi
             # sozlesmesi ortak, duyu farkli (derinlestirme 2.4).
             self.tracking.update(self.echo_held())
         self._update_sense_burst()
+        goal = self.compass_goal()
+        if goal is None:
+            self.compass.clear()
+        else:
+            self.compass.set_target(*goal)
         self.compass.update(self.player)
+        self._update_lie_exposure()
         self._update_necklace_audio()
         self.dialogue.update(self.game)
         self.breath.update(self.game, self)
@@ -953,7 +1240,18 @@ class PlayScene(Scene):
         ezebilsin diye ayri bir kanca. Ezme `EchoState`'in icine
         yazilsaydi bedel muhasebesi iki yere dagilirdi.
         """
-        return self.game.input.held(Action.ECHO)
+        if not self.game.settings.get("echo_toggle", False):
+            self._echo_latched = False
+            return self.game.input.held(Action.ECHO)
+        # Ac/kapa: basis kenari mandali cevirir. Yanki sustuysa (kademe
+        # SESSIZ) mandal kendiliginden duser - acik kalip bedel odetmesin.
+        latched = getattr(self, "_echo_latched", False)
+        if self.game.input.pressed(Action.ECHO):
+            latched = not latched
+        if self.echo is not None and self.echo.silent:
+            latched = False
+        self._echo_latched = latched
+        return latched
 
     def update_scene(self) -> None:
         """Alt sinifa ait kare islemleri (tetikleyiciler, anlatim)."""
@@ -973,6 +1271,50 @@ class PlayScene(Scene):
         """Derinde karakterlerin golge kenarina ortam isigi (`rimlight`)."""
         from src.art import rimlight
         return rimlight.for_depth(self.depth)
+
+    # Noktasal kenar isigina KATILMAYAN kaynaklar: isin bir cizgi (nokta
+    # degil), kolye oyuncunun kendi boynunda.
+    POINT_LIGHT_SKIP: tuple[str, ...] = ("beam", "necklace")
+    # Ates degil, gun isigi: soluk kemik rengi (B11 huzmesi).
+    POINT_LIGHT_TINTS: dict[str, str] = {"shaft": "bone"}
+
+    def point_lights(self) -> list[tuple[float, float, float, str]]:
+        """Bu karenin noktasal isiklari (G2) - kare basina BIR kez toplanir.
+
+        Kaynaklar: sahnenin `LightState`'i (B3 yuvalari/mangali, B13
+        mangallari), bolumun kendi mesaleleri (`extra_point_lights`) ve
+        yakilmis yol atesleri. Oyuncu ve her dusman ayni listeyi okuyor.
+        """
+        frame = self.game.frame
+        cached = getattr(self, "_point_light_cache", None)
+        if cached is not None and cached[0] == frame:
+            return cached[1]
+        lights: list[tuple[float, float, float, str]] = []
+        state = getattr(self, "light", None)
+        if hasattr(state, "all_sources"):
+            from src.config import POINT_RIM_RADIUS_SCALE
+            lights.extend((s.x, s.y, s.radius * POINT_RIM_RADIUS_SCALE,
+                           self.POINT_LIGHT_TINTS.get(s.key, "ember"))
+                          for s in state.all_sources()
+                          if not s.key.startswith(self.POINT_LIGHT_SKIP))
+        lights.extend(self.extra_point_lights())
+        spots = getattr(self, "quest_spots", None)
+        if spots is not None:
+            lights.extend(spots.lights(self.save_data))
+        self._point_light_cache = (frame, lights)
+        return lights
+
+    def extra_point_lights(self) -> list[tuple[float, float, float, str]]:
+        """Bolumun `LightState` disindaki isiklari (duvar mesaleleri)."""
+        return []
+
+    @staticmethod
+    def torch_lights(torches) -> list[tuple[float, float, float, str]]:
+        """`draw_torches` uclulerinden (tile_x, tile_y, yaniyor) isiklar."""
+        from src.config import TORCH_RIM_RADIUS
+        return [(tx * TILE_SIZE + TILE_SIZE * 0.5, ty * TILE_SIZE + TILE_SIZE * 0.5,
+                 TORCH_RIM_RADIUS, "ember")
+                for tx, ty, lit in torches if lit]
 
     @property
     def modal_active(self) -> bool:
@@ -1260,10 +1602,24 @@ class PlayScene(Scene):
         if getattr(self, "_resuming", False):
             return
         from src.scenes.kalachev_cinematics import KalachevCinematic
+        # Zula bulunduysa (Gorev 3) borc kapanmistir - B18 repligi degisir.
+        paid = quests.is_done(self.save_data, "half_map", "stash")
         self.scenes.push(KalachevCinematic, character=self.character,
-                         beat=beat)
+                         beat=beat, paid=paid)
 
     # --- Ipuclari -----------------------------------------------------------
+    def action_label(self, action: Action) -> str:
+        """Aksiyonun tuslari, **son kullanilan cihazin** tablosundan.
+
+        Faz 1 #14: ipucu hep klavye tablosunu okuyordu; kolla oynayan
+        oyuncu kartta "Shift / Ctrl" goruyordu. Tablo atamalardan
+        (`bindings.read`) - yeniden atanan tus da dogru cikiyor.
+        """
+        from src.systems import bindings as binds
+        gamepad = getattr(self.game.input, "last_device", "") == "gamepad"
+        table = binds.read(self.game.settings, gamepad=gamepad)
+        return binds.labels_for(table, action, gamepad=gamepad)
+
     def hint_once(self, flag: str, message_key: str, action: Action,
                   frames: int = 210, icon: str = "") -> None:
         """Bir tusu **bir kez** ogretir ve kayda isaretler.
@@ -1284,9 +1640,7 @@ class PlayScene(Scene):
         if data is None or data.flags.get(flag):
             return
         data.flags[flag] = True
-        from src.systems import bindings as binds
-        table = binds.read(self.game.settings)
-        label = binds.labels_for(table, action)
+        label = self.action_label(action)
 
         if icon:
             # **Yeni bir MEKANIK ise kart aciliyor** (docs: Arda,
@@ -1304,7 +1658,7 @@ class PlayScene(Scene):
             from src.ui.mechanic_card import MechanicCard, title_for
             self.mechanic_card = MechanicCard(
                 title_key=title_for(message_key), body_key=message_key,
-                icon=icon, key_label=label)
+                icon=icon, key_label=lambda: self.action_label(action))
             self.game.play_sound("ui_confirm", bus="volume_sfx")
             return
 
@@ -1409,6 +1763,7 @@ class PlayScene(Scene):
         """
         if self.allies:
             return None
+        self._arm_half_map_beat()
         from src.entities.kalachev import DEFAULT_STAY, Kalachev
         # **Yara kayittan geliyor** (`docs/kalachev.md` 5, B13). Tek
         # yerde okunuyor: B15 ve B18 hicbir sey yazmadan yarali bir
@@ -1621,6 +1976,10 @@ class PlayScene(Scene):
             return
         answer = self.echo.ask()
         self.game.play_sound("echo_ask", bus="volume_echo")
+        # Okun yonu: kolyenin GERCEK yonu; yalan tersini gosterir. Kolye
+        # hedefsizse (bolum ezmediyse cikis her zaman var) baktigi yon.
+        truth = self.compass.direction_from(self.player) or self.player.facing
+        self.echo.answer_direction = -truth if answer is Answer.LIE else truth
         # `echo_answer_lie` **bilerek** `echo_answer_truth` ile ayni dalga
         # formu (sfx_world.py) - kulaktan ayirt edilebilir olsaydi mekanik
         # olurdu (docs/dovus-sistemi.md 5).
@@ -1638,9 +1997,207 @@ class PlayScene(Scene):
         # oyuncunun kendi hatasi gibi okunuyordu. Artik curutulebilir.
         if answer is Answer.LIE:
             self.lies.record(self.player.body.feet,
-                             direction=self.compass.direction_from(self.player))
+                             direction=self.echo.answer_direction)
             if self.player.knows(skilltree.ECHO_LIE):
                 self._sense_lie()
+
+    # --- Yanki 2.0: Onsezi ve Yanki Ani (11.12.2026) -----------------------
+    def _echo_slowed(self) -> bool:
+        """Bu karede dusmanlar donuyor mu (Yanki Ani'nin seyrek adimi)."""
+        moment = self.echo is not None and self.echo.in_moment
+        if not moment and self.still_water_frames <= 0:
+            return False
+        return self.game.frame % ECHO_MOMENT_SLOW_STEP != 0
+
+    def on_graze(self, box, target) -> bool:
+        """Kacinma bir vurusu yuttu (`HitboxManager._graze`).
+
+        Yanki yeterince acikken bu bir **Yanki Ani**: dunya yavaslar,
+        saldiran ACIK kalir, bir kacinma sarji geri gelir. True donerse
+        kutu oyuncu icin harcanir - kacinilan vurus dokunulmazlik bitince
+        ayni oyuncuyu yakalayamaz.
+
+        Bedelin icinde: Yanki acikken alinan hasar x1.25 (gdd.md 4).
+        Ardo'da Yanki yok; onun karsiligi daha buyuk karsi vurus bonusu.
+        """
+        if target is not self.player:
+            return False
+        if self.echo is None or not self.echo.trigger_moment():
+            return self._still_water(box)
+        owner = box.owner
+        if owner is not None and hasattr(owner, "exposed_frames"):
+            owner.exposed_frames = ECHO_EXPOSE_FRAMES
+        dodge = self.player.dodge
+        if hasattr(dodge, "max_charges"):
+            dodge.charges = min(dodge.max_charges, dodge.charges + 1)
+        body = self.player.body
+        self.particles.burst(body.center_x, body.center_y, 14, path="violet",
+                             speed=(0.8, 2.4), life=(12, 24), gravity=0.0)
+        self.game.play_sound("sense_burst", bus="volume_echo")
+        return True
+
+    def _still_water(self, box) -> bool:
+        """Durgun Su tilsimi: Yanki Ani'nin yavas dunyasi, Yanki'siz.
+
+        Ardo'ya (ve Yanki'si kapali Rey'e) ilk kez bu ani veriyor. ACIK
+        birakma ve kacinma sarji yok - onlar Yanki'nin bedelinin karsiligi.
+        Kacinilan kutu yine harcaniyor: yavas dunyada dokunulmazlik bitince
+        ayni vurus oyuncuyu yakalamasin.
+        """
+        if not charms.has(self.player, charms.STILL_WATER):
+            return False
+        if self.still_water_cooldown > 0:
+            return False
+        self.still_water_frames = STILL_WATER_FRAMES
+        self.still_water_cooldown = STILL_WATER_COOLDOWN
+        body = self.player.body
+        self.particles.burst(body.center_x, body.center_y, 10, path="echo",
+                             speed=(0.6, 1.8), life=(12, 22), gravity=0.0)
+        self.game.play_sound("sense_burst", volume=0.7)
+        return True
+
+    def _update_charm_timers(self) -> None:
+        if self.still_water_frames > 0:
+            self.still_water_frames -= 1
+        if self.still_water_cooldown > 0:
+            self.still_water_cooldown -= 1
+        self._update_rusted_key()
+
+    def _update_rusted_key(self) -> None:
+        """Pasli Anahtar: bulunmamis gizli sandik yakinsa, yonunde titrer.
+
+        Kolye yalniz Rey'de; anahtar iki karakterde de calisiyor - o
+        yuzden pusulaya degil, oyuncunun yanina bir kivilcim ve sese
+        baglandi. Sir yoksa (B4, B12, B18) hic calismaz.
+        """
+        if (self.game.frame % RUSTED_KEY_PERIOD
+                or not charms.has(self.player, charms.RUSTED_KEY)):
+            return
+        target = self._nearest_secret()
+        if target is None:
+            return
+        body = self.player.body
+        dx = target[0] - body.center_x
+        side = 1.0 if dx >= 0 else -1.0
+        self.particles.burst(body.center_x + side * 6, body.center_y - 2, 3,
+                             path="spark", direction=(side, -0.4),
+                             speed=(0.4, 1.1), life=(8, 14), gravity=0.0)
+        self.game.play_sound("ui_tick", volume=0.5)
+
+    def _nearest_secret(self) -> tuple[float, float] | None:
+        body = self.player.body
+        best: tuple[float, float] | None = None
+        best_d2 = RUSTED_KEY_RANGE ** 2
+        for chest in getattr(self, "chests", ()):
+            if chest.opened or not getattr(chest, "secret", False):
+                continue
+            d2 = (chest.x - body.center_x) ** 2 + (chest.feet_y - body.feet[1]) ** 2
+            if d2 <= best_d2:
+                best, best_d2 = (chest.x, chest.feet_y), d2
+        return best
+
+    def _update_echo_hints(self) -> None:
+        """Onsezi ve Yanki Ani **bir kez** ogretilir - sakin bir anda.
+
+        Kart kavganin ortasinda acilsaydi oyuncu okuyamazdi ve vurulurdu.
+        Iki asama: once Onsezi (Yanki'yi ac), oyuncu onu gercekten bir
+        tell'de gorunce ikinci kart (icinden kacin).
+        """
+        echo = self.echo
+        if echo is None or echo.silent or self.save_data is None:
+            return
+        if not (self.player.has(abilities.ECHO_SIGHT)
+                and self.player.has(abilities.DODGE)):
+            return
+        flags = self.save_data.flags
+        if echo.attuned and not flags.get("seen_foresight"):
+            if any(e.telegraphing and getattr(e, "echo_visible", True)
+                   and e.foresight_rect() is not None
+                   for e in self.enemies if not e.dead):
+                flags["seen_foresight"] = True
+        if not self._calm_for_card():
+            return
+        if not flags.get("hint_foresight"):
+            if any(not e.dead for e in self.enemies):
+                self.hint_once("hint_foresight", "hint.foresight",
+                               Action.ECHO, icon="foresight")
+            return
+        if flags.get("seen_foresight") and not flags.get("hint_echo_moment"):
+            self.hint_once("hint_echo_moment", "hint.echo_moment",
+                           Action.DODGE, icon="moment")
+
+    def _calm_for_card(self) -> bool:
+        """Tanitim karti acilabilir mi: kimse saldirmiyor, ekran bos."""
+        if self.mechanic_card is not None or not self.dialogue.done:
+            return False
+        if self.card is not None and not self.card.done:
+            return False
+        if self.player.dead or not self.player.body.grounded:
+            return False
+        body = self.player.body
+        for enemy in self.enemies:
+            if enemy.dead or not enemy.aware:
+                continue
+            if abs(enemy.body.center_x - body.center_x) < 220:
+                return False
+        return True
+
+    def compass_goal(self) -> tuple[float, float] | None:
+        """Kolyenin gosterdigi yer. Varsayilan: bolumun CIKISI.
+
+        Kolye `docs/derinlestirme.md` 3.1'de tasarlandi ama 11.12.2026'ya
+        kadar hicbir yer ona hedef vermiyordu: kalp atisi hic calmiyor,
+        Yanki'ya sorulan sorunun oku hep saga bakiyordu. Cikis, Cemo'nun
+        cekildigi derinlik - kolyenin "kardese dogru" isinmasi tam bu.
+
+        Bolum ezebilir (gizli bir sey, bir gorev isareti).
+
+        Kolye Rey'in - Cemo'nun hediyesi. Ardo'nun Yanki'si da kolyesi de
+        yok (gdd: "zindanin derinindeki bir seyin pesindeki yabanci");
+        onda kalp atisi calmiyor.
+        """
+        if self.echo is None:
+            return None
+        # Her kare cagriliyor; yerlesim listesini her kare taramamak icin
+        # cikis bir kez bulunup sahnede tutuluyor (`False` = bakilmadi).
+        cached = getattr(self, "_exit_goal", False)
+        if cached is False:
+            cached = self._find_exit_goal()
+            self._exit_goal = cached
+        return cached
+
+    def _find_exit_goal(self) -> tuple[float, float] | None:
+        level = getattr(self, "level", None)
+        if level is None:
+            # Bolumler haritayi modul sabiti `LEVEL` olarak tutuyor; on
+            # sekiz `setup()`a ayni satiri yazmak birinin unutulmasiydi.
+            module = sys.modules.get(type(self).__module__)
+            level = getattr(module, "LEVEL", None)
+        first = getattr(level, "first", None)
+        exit_at = first("exit") if first is not None else None
+        if exit_at is None:
+            return None
+        return (exit_at.x, exit_at.feet_y - TILE_SIZE)
+
+    def _update_lie_exposure(self) -> None:
+        """Yalan, kolye onu curutunce yakalanir (docs/korku.md 4.1).
+
+        Oyuncu Yanki'nin (yalan) okunu izleyip o yone yuruyor; kolye
+        **tersini** gosteriyorsa bu bir kanit. `catch_lie` vardi ama
+        hicbir yer cagirmiyordu - yalanlar deftere yaziliyor, asla
+        yakalanmiyordu.
+        """
+        if self.echo is None:
+            return
+        body = self.player.body
+        own = self.compass.direction_from(self.player)
+        for lie in self.lies.pending:
+            if lie.direction == 0 or own != -lie.direction:
+                continue
+            walked = (body.center_x - lie.where[0]) * lie.direction
+            if walked >= LIE_EXPOSE_DISTANCE:
+                self.catch_lie()
+                return
 
     def _update_echo_audio(self) -> None:
         """Yanki acilirken/kapanirken kenar tespiti - `EchoState` kendisi
@@ -1676,7 +2233,19 @@ class PlayScene(Scene):
     def draw(self, surface: pygame.Surface) -> None:
         surface.fill(palette.color("abyss_dark"))
         offset = self.camera.offset
+        self._draw_level(surface, offset)
+        self._draw_vision(surface, offset)
+        if self.game.debug_overlay:
+            self._draw_hitboxes(surface, offset)
+        # Işıma arayüzden önce: yazılımda burada uygulanıyor, GPU'da
+        # sunumda ama kaynağı bu an (`Game.mark_bloom_source`) - HUD parlamaz.
+        if self.game.gpu_bloom_active:
+            self.game.mark_bloom_source(surface)
+        else:
+            bloom.apply(surface, float(self.game.settings.get("postfx", 1.0)))
+        self._draw_interface(surface, offset)
 
+    def _draw_level(self, surface: pygame.Surface, offset: tuple[int, int]) -> None:
         self.draw_background(surface, offset)
         self.tilemap.draw(surface, offset)
         self.decals.draw(surface, offset)
@@ -1684,13 +2253,21 @@ class PlayScene(Scene):
             self.merchant.draw_world(surface, offset)
         if self.shrine is not None:
             self.shrine.draw(surface, offset)
+        self.quest_spots.draw(surface, offset, self.game.frame,
+                              self.save_data, self.player.body)
+        self.vaults.draw(surface, offset, self.game.frame)
         for enemy in self.enemies:
             enemy.draw(surface, offset)
         self.player.draw(surface, offset)
         # Ucan mermiler (`src/art/projectiles.py`) - aktorlerin ustunde,
         # parcaciklarin altinda: carpma kivilcimi okun onune dussun.
         projectiles.draw(surface, offset, self.hitboxes.boxes, self.game.frame)
+        if self.gold_cache is not None:
+            draw_cache(surface, self.gold_cache, offset, self.game.frame)
+        self.coins.draw(surface, offset, self.game.frame)
+        self._returning_gold.draw(surface, offset, self.game.frame)
         self.particles.draw(surface, offset)
+        self.impact_marks.draw(surface, offset)
         self._draw_burst(surface, offset)
         # Su aktorlerin USTUNE ama yari saydam ciziliyor: suya giren
         # oyuncu kaybolmamali, "suyun icinde" gorunmeli.
@@ -1707,6 +2284,8 @@ class PlayScene(Scene):
         for ally in self.allies:
             ally.draw(surface, offset)
         self.draw_foreground(surface, offset)
+
+    def _draw_vision(self, surface: pygame.Surface, offset: tuple[int, int]) -> None:
         # Atmosfer aktorlerin ONUNDE: toz "odanin icinde" degil "kamerayla
         # oyuncu arasinda" olmali, yoksa zemin dokusu sanilir. Yanki
         # karartmasinin ALTINDA kaliyor - Yanki acikken hava da bulaniyor.
@@ -1720,8 +2299,13 @@ class PlayScene(Scene):
             echo_view.draw_dim(surface, self.echo)
             echo_view.draw_reveal(surface, offset, self.echo, self.player,
                                   self.enemies, self.breakables)
+            echo_view.draw_foresight(surface, offset, self.echo, self.player,
+                                     self.enemies)
             echo_view.draw_phantom(surface, offset, self.echo, self.phantom)
             echo_view.draw_answer(surface, offset, self.echo, self.player)
+            echo_view.draw_moment(surface, offset, self.echo, self.player)
+        # ACIK dusmanlar Yanki kapansa da isaretli: odul kazanildi.
+        echo_view.draw_exposed(surface, offset, self.enemies, self.game.frame)
 
         # Iz Surme ayni yerde ama **karartma yok**: Yanki'nin bedeli
         # dunyanin kararmasi, Iz Surme'ninki dusmanlarin solmasi (o
@@ -1737,15 +2321,13 @@ class PlayScene(Scene):
             tracking_view.draw_cracks(surface, offset, self.tracking,
                                       self.player, self.breakables)
 
-        if self.game.debug_overlay:
-            self._draw_hitboxes(surface, offset)
-        # Isima (`src/art/bloom.py`): dunya, isik ve Yanki katmanlarindan
-        # SONRA, arayuzden ONCE - lav ve mesale havayi aydinlatiyor, yazilar
-        # keskin kaliyor. Guc "Efekt gucu" ayarindan; 0 ise kapali.
-        bloom.apply(surface, float(self.game.settings.get("postfx", 1.0)))
+    def _draw_interface(self, surface: pygame.Surface, offset: tuple[int, int]) -> None:
         # Tus gostergeleri isik ve Yanki katmanlarinin USTUNDE: karanlikta
         # kalan bir vana da hangi tusla acildigini soylemeli.
-        self.prompts.draw(surface, offset, self.game.input, self.game.frame)
+        scale = ui_scale.factor(self.game.settings)
+        self.damage_numbers.draw(surface, offset, scale)
+        self.prompts.draw(surface, offset, self.game.input, self.game.frame,
+                          scale)
         self._draw_hud(surface)
         self.dialogue.draw(surface, self.game.frame)
         # Kart diyalogun USTUNDE ama Yanki saciliminin ALTINDA: bolum
@@ -1753,7 +2335,7 @@ class PlayScene(Scene):
         if self.card is not None:
             self.card.draw(surface)
         if self.mechanic_card is not None:
-            self.mechanic_card.draw(surface)
+            self.mechanic_card.draw(surface, scale)
         self._draw_boss_bar(surface)
         self.draw_overlay(surface)
         if self.merchant is not None:
@@ -1860,6 +2442,7 @@ class PlayScene(Scene):
             target_flash=target.flash,
             target_squash=target.squash,
         )
+        self._spawn_damage_number(box, target, result)
 
         # **Muttefikin kesim sayaci.** `Kalachev.kills` tanimlaniyordu
         # ama hicbir yerde ARTMIYORDU - olu bir sayac. B5'in ilk
@@ -1881,9 +2464,25 @@ class PlayScene(Scene):
             if box.is_counter:
                 self.show_toast(t("combat.counter"))
             self._on_skill_hit(target, result)
+            self._on_charm_hit(target, result)
             if result.killed:
                 # Kill cancel: recovery aninda kesilir, akis surer.
                 self.player.notify_kill()
+
+    def _spawn_damage_number(self, box, target, result) -> None:
+        """Hasar sayisi - yalniz ayar aciksa (`src/ui/damage_numbers.py`).
+
+        Vurusla AYNI cagrida: sayi hitstop'la birlikte asili kaliyor ve
+        hilal/parcacikla ayni karede doguyor.
+        """
+        if not self.game.settings.get("damage_numbers", False):
+            return
+        amount = getattr(result, "amount", 0)
+        if amount <= 0:
+            return
+        kind = damage_numbers.kind_for(result, box, target is self.player)
+        self.damage_numbers.spawn(target, target.body.center_x,
+                                  target.body.rect.top - 1, amount, kind)
 
     def _hit_sound(self, box, result) -> str:
         if result.killed:
@@ -1912,6 +2511,104 @@ class PlayScene(Scene):
         # ustune binmesin - src/entities/enemies/bloated.py).
         if enemy.death_sound:
             self.game.play_sound(enemy.death_sound)
+        self._drop_gold(enemy)
+        self.vaults.on_enemy_died(self, enemy)
+
+    def _drop_gold(self, enemy) -> None:
+        """Olen dusman 3-8 x combo carpani altin sacar (ekonomi §1).
+
+        11.12.2026'ya kadar hicbir dusman altin vermiyordu: dovus ekonomik
+        olarak bos bir eylemdi ve en iyi strateji dusmanin yanindan kosup
+        gecmekti. Combo carpani (`ComboCounter.gold_multiplier`) da vardi
+        ve hicbir yer okumuyordu - temiz oyun odullendirilmiyordu.
+        """
+        if not getattr(enemy, "drops_gold", False):
+            return
+        if not self.ledger.claim_enemy(enemy):
+            return              # yeniden dogan dusman - altini zaten alindi
+        base = self._loot_rng.randint(GOLD_ENEMY_MIN, GOLD_ENEMY_MAX)
+        amount = int(round(base * self.player.combo.gold_multiplier))
+        self.coins.spill(enemy.body.center_x, enemy.body.center_y - 4, amount)
+
+    def _update_breath(self) -> None:
+        """Soguk bolumde dururken agizdan iki piksellik buhar (G5).
+
+        Yalnizca **hareketsizken**: kosarken buhar hizla karisir ve gorunmez,
+        dovus aninda ise ekranda gurultu olurdu. Karakteri canli gosteren
+        sey nefesin RITMI - o yuzden duzenli bir aralik.
+        """
+        if (self.chapter_number not in BREATH_CHAPTERS or self.player.dead
+                or self.game.frame % BREATH_PERIOD):
+            return
+        body = self.player.body
+        if not body.grounded or abs(body.vx) > 0.05:
+            return
+        facing = self.player.facing
+        self.particles.burst(body.center_x + facing * 4,
+                             body.top + BREATH_MOUTH_DROP, 2,
+                             direction=(facing * 0.6, -0.4), path="dust",
+                             spread=0.5, speed=(0.15, 0.35), life=(18, 30),
+                             gravity=-0.01, drag=0.08, size=(1.0, 1.0))
+
+    def _drop_death_gold(self, player) -> None:
+        """Altinin %30'u son ayakta durulan yerde kalir (gdd §5).
+
+        Havadaki sikkeler once cuzdana: oyuncu onlari kazanmisti, yalnizca
+        henuz gogsune ulasmamislardi. Eski yigin (alinmadiysa) kaybolur.
+        """
+        self.ledger.remember_chests(getattr(self, "chests", ()))
+        data = self.save_data
+        self.death_gold_dropped = 0
+        if data is None:
+            return
+        self.award_gold(self.coins.pending_value)
+        data.gold += self._returning_gold.pending_value
+        self.coins.clear()
+        self._returning_gold.clear()
+        kept, dropped = split_death_gold(data.gold)
+        data.gold = kept
+        self.death_gold_dropped = dropped
+        if dropped <= 0:
+            self.gold_cache = None
+            return
+        x, feet = self._last_ground or (player.body.center_x,
+                                        player.body.bottom)
+        self.gold_cache = GoldCache(x, feet, dropped)
+
+    def _update_gold_cache(self) -> None:
+        """Yigina dokununca altin sikke sikke geri akar."""
+        body = self.player.body
+        if body.grounded and not self.player.dead:
+            self._last_ground = (body.center_x, body.bottom)
+        if self._returning_gold.coins:
+            self._returning_gold.update((body.center_x, body.center_y - 4),
+                                        self._return_gold)
+        cache = self.gold_cache
+        if (cache is None or self.player.dead
+                or not cache.touches(body.center_x, body.bottom)):
+            return
+        self.gold_cache = None
+        self._returning_gold.spill(cache.x, cache.feet_y - 4, cache.amount)
+        self.particles.burst(cache.x, cache.feet_y - 3, 10, path="spark",
+                             speed=(0.4, 1.6), life=(14, 26))
+        self.game.play_sound("gold_pickup")
+        self.show_toast(t("death.gold_recovered", count=cache.amount))
+
+    def _return_gold(self, amount: int) -> None:
+        """Geri alinan altin KAZANC degil - bolum ozetine yazilmaz."""
+        if self.save_data is not None:
+            self.save_data.gold += amount
+
+    def _update_coins(self) -> None:
+        """Sikkeler oyuncunun gogsune akar; toplanan altin tek kapidan."""
+        self._update_gold_cache()
+        if not self.coins.coins:
+            return
+        body = self.player.body
+        gathered = self.coins.update((body.center_x, body.center_y - 4),
+                                     self.award_gold)
+        if gathered:
+            self.game.play_sound("gold_pickup", volume=0.6)
 
     def on_enemy_tell(self, enemy) -> None:
         """Tell basladi - hangi ses calinacagini dusmanin kendi tipi
@@ -1948,6 +2645,25 @@ class PlayScene(Scene):
         self.particles.burst(x, enemy.body.center_y, 8, path="spark",
                              speed=(0.8, 2.2))
         self.game.play_sound("enemy_blocked", muffled=self._echo_active())
+
+    def on_shadow_shrug(self, enemy, box) -> None:
+        """Golge Suruklenen'e karanlikta vuruldu - hicbir sey olmadi.
+
+        Blokla ayni ilke (`on_shield_block`): "vurdum ama olmadi" bir
+        kare bile belirsiz kalmamali. Ama blogun TERSI bir his: kivilcim
+        ve sarsinti yok, kilic **dumanin icinden geciyor** - sert bir
+        engel degil, orada olmayan bir sey. Ilk seferde kart kurali
+        acikca yaziyor (Arda, 16.12.2026: *"oyun icinde net ver"*).
+        """
+        x = (box.rect.centerx if getattr(box, "rect", None) is not None
+             else enemy.body.center_x)
+        y = enemy.body.center_y
+        self.particles.burst(x, y, 10, path="violet", spread=0.9,
+                             speed=(0.3, 1.2), life=(16, 30), gravity=-0.03,
+                             drag=0.08)
+        self.game.play_sound("phantom_fade", muffled=self._echo_active())
+        self.hint_once("hint_shadow", "hint.shadow", Action.ATTACK,
+                       icon="shadow")
 
     def on_shield_turn(self, enemy) -> None:
         """Kalkanli donmeye karar verdi - okunur olmali.
@@ -1994,6 +2710,7 @@ class PlayScene(Scene):
         Burada ayrica sorulmasi gerekiyor - yoksa oyuncu duvara vurur ve
         hicbir sey olmaz.
         """
+        self.vaults.on_swing(self, box)
         broken: list[pygame.Rect] = []
         for rect in self.tilemap.breakable_rects():
             if not box.rect.colliderect(rect):
@@ -2218,6 +2935,36 @@ class PlayScene(Scene):
                                  speed=(0.6, 1.8), life=(10, 20))
             self.game.play_sound("hit_counter")
 
+    def _on_charm_hit(self, target, result) -> None:
+        """Kural tilsimlarinin vurus tarafi (Faz 4, `charms.REWARD_ONLY`).
+
+        Yanma tikiyle olen dusman buraya gelmiyor (`burn.py` `on_hit`
+        yolunu bilerek atliyor) - Kan Bagi ve Donen Ok yalnizca kilicin
+        ya da okun kendi oldurdugu dusmani sayiyor.
+        """
+        player = self.player
+        if result.killed:
+            self._on_charm_kill(player)
+            return
+        if (charms.has(player, charms.EMBER_WRIST)
+                and player.combo.count >= EMBER_WRIST_COMBO
+                and burn.ignite(target, player)):
+            self.game.play_sound("torch_light", volume=0.6)
+
+    def _on_charm_kill(self, player) -> None:
+        body = player.body
+        if (charms.has(player, charms.BLOOD_BOND)
+                and player.health < player.max_health):
+            player.heal(BLOOD_BOND_HEAL)
+            self.particles.burst(body.center_x, body.center_y, 4,
+                                 path="blood", direction=(0.0, -1.0),
+                                 speed=(0.3, 0.9), life=(10, 18), gravity=0.0)
+        data = self.save_data
+        if (charms.has(player, charms.RETURNING_ARROW) and data is not None
+                and not consumables.full(data, consumables.ARROW)):
+            consumables.add(data, consumables.ARROW, RETURNING_ARROW_AMOUNT)
+            self.show_toast(t("charm.arrow_returned"), frames=48)
+
     def on_player_dash(self, player) -> None:
         """Hamle basladi: arkada toz, havayi yaran ses."""
         self.particles.burst(player.body.center_x - player.facing * 4,
@@ -2264,8 +3011,23 @@ class PlayScene(Scene):
         self.game.play_sound(self.footstep_sound, muffled=self._echo_active())
 
     def on_player_hurt(self, player, result) -> None:
+        self.hurt_pulse.trigger(getattr(player, "last_hurt_direction", (0.0, 0.0)))
         self.show_toast(t("combat.hurt"))
         self.game.play_sound("player_hurt", muffled=self._echo_active())
+
+    def repair_echo(self) -> bool:
+        """Bir kademe geri (gezgin bekcinin Yanki onarimi, 120 altin).
+
+        Combo ile kazanilan kademeyle AYNI kapi: `restore` + kanca. Ayri
+        yazilsaydi biri kayda yazar, digeri yazmazdi (DEVIR 6.26).
+        """
+        if self.echo is None or not self.echo.restore():
+            return False
+        self.on_echo_tier_changed(self.echo.tier, gained=True)
+        self.particles.burst(self.player.body.center_x,
+                             self.player.body.center_y, 14, path="violet",
+                             speed=(0.6, 2.0))
+        return True
 
     def on_echo_tier_changed(self, tier: int, gained: bool) -> None:
         """Kademe degisti. Asamali aciga cikarma: yalnizca **degisince**
@@ -2275,13 +3037,27 @@ class PlayScene(Scene):
         # sayiyor. Bu tuzaga ikinci kez dusuldu.
         self.show_toast(t("echo.tier_up" if gained else "echo.tier_down"),
                         frames=120)
+        # Kademe KAYDA da yaziliyor (11.12.2026). Yazilmiyordu: olum
+        # cezasi `restart` kaydi diskten yeniden okuyunca geri aliniyor,
+        # combo ile kazanilan kademe kayboluyor, menu karti hep dolu
+        # gosteriyordu.
+        if self.save_data is not None:
+            self.save_data.echo_tier = tier
         self.game.play_sound("echo_tier_up" if gained else "echo_tier_down",
                              bus="volume_echo")
 
     def on_player_died(self, player) -> None:
+        # Olum sayaci - epilog koyluleri bunu okuyor (homecoming.py).
+        # 11.12.2026'ya kadar hic artmiyordu: herkes "hic dusmeden mi
+        # dondun?" repligini duyuyordu.
+        if self.save_data is not None:
+            self.save_data.deaths += 1
+        self._drop_death_gold(player)
         # Olunce Yanki bir kademe zayiflar. Dip SESSIZ - daha asagi inmez,
-        # olum sarmali boyle engelleniyor (docs/gdd.md 4).
-        if self.echo is not None and self.echo.weaken():
+        # olum sarmali boyle engelleniyor (docs/gdd.md 4). "Yanki cezasi"
+        # ayari kapaliysa dusmez (CLAUDE.md 10, ayar notu bunu vaat ediyor).
+        penalty = bool(self.game.settings.get("echo_penalty", True))
+        if penalty and self.echo is not None and self.echo.weaken():
             self.on_echo_tier_changed(self.echo.tier, gained=False)
         self.game.play_sound("player_death")
         self.death_frames = DEATH_SCREEN_DELAY
@@ -2319,6 +3095,8 @@ class PlayScene(Scene):
         from src.ui.death import DeathScene
         self.scenes.push(DeathScene, save_data=self.save_data,
                          room_label=self.room_label(),
+                         gold_dropped=getattr(self, "death_gold_dropped", 0),
+                         from_room=bool(self.checkpoint_room),
                          on_retry=self.restart)
 
     def room_label(self) -> str:
@@ -2372,8 +3150,10 @@ class PlayScene(Scene):
         self.game.play_sound("gold_pickup" if gold else "item_pickup")
 
     def _emit_particles(self, event: ImpactEvent) -> None:
+        """`Juice.on_hit`'in parcacik kolu - hilal de AYNI karede (V1)."""
         self.particles.burst(event.x, event.y, event.particle_count,
                              direction=event.direction, path=event.particle_path)
+        self.impact_marks.add(event.x, event.y, event.direction, event.weight)
 
     def show_toast(self, message: str, frames: int = 72) -> None:
         self.toast = message
@@ -2390,12 +3170,12 @@ class PlayScene(Scene):
                              actor.hurtbox.move(-ox, -oy), 1)
 
     def _draw_hud(self, surface: pygame.Surface) -> None:
+        # Hasar nabzi HUD'un ALTINDA: can bari nabzin ustunde okunmali.
+        self.hurt_pulse.draw(surface)
         # Asamali aciga cikarma: bilgi yalnizca ilgili oldugunda gorunur.
-        self.hud.draw(surface, self.player, self.gold, self.echo_tier)
-        if self.toast_frames > 0:
-            text.draw(surface, self.toast, INTERNAL_WIDTH // 2, 42,
-                      color=palette.color("violet_bright"), align="center",
-                      outline=True)
+        # Sahnenin bildirimi de HUD katmaninda: buyuk arayuzde o da 2x.
+        toast = self.toast if self.toast_frames > 0 else ""
+        self.hud.draw(surface, self.player, self.gold, self.echo_tier, toast)
 
     def debug_lines(self) -> list[str]:
         return [

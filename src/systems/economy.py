@@ -12,6 +12,10 @@ olur" sorusu. Bir magaza arayuzu, envanter sistemi falan degil.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from src.systems.save import SaveData
 
 
 @dataclass(frozen=True)
@@ -21,7 +25,7 @@ class TradeOffer:
     key: str            # save.flags icinde tekil satin alma bayragi
     cost: int
     label_key: str       # dil anahtari
-    # **Tekrar alinabilir mi?** Sonmez Fitil bir kez alinir (tekil);
+    # **Tekrar alinabilir mi?** Tılsım bir kez alınır (tekil),
     # ok ve bomba sarf malzemesi, bitince tekrar alinir.
     #
     # Bir donem butun teklifler tekildi ve `already_bought` her seyi
@@ -31,6 +35,11 @@ class TradeOffer:
     # (`src/systems/consumables.py`).
     item: str = ""
     amount: int = 1
+    # Esya degil ETKI satan teklifler (Yanki onarimi). Bos = esya.
+    # Etkinin kurali `merchant.buy` icinde; tabak yalnizca adini tasir.
+    effect: str = ""
+    # Tekil tılsım, sandık ödülleriyle aynı kalıcı kimliği kullanır.
+    charm: str = ""
 
 
 def can_afford(save_data, cost: int) -> bool:
@@ -45,16 +54,16 @@ def spend(save_data, cost: int) -> bool:
     return True
 
 
-def already_bought(save_data, offer: TradeOffer) -> bool:
-    """Tekil satin alimlar icin (Sonmez Fitil gibi) - iki kez alinamaz.
-
-    Tekrarlanabilir teklifler **asla** "zaten alindi" demiyor.
-    """
-    if offer.repeatable:
+def already_bought(save_data: SaveData | None, offer: TradeOffer) -> bool:
+    """Ödül olarak edinilmiş bir tılsımın alışveriş bayrağı olmayabilir."""
+    if offer.repeatable or save_data is None:
         return False
-    return bool(save_data is not None and save_data.flags.get(offer.key))
+    return bool(save_data.flags.get(offer.key)
+                or (offer.charm and offer.charm in save_data.charms))
 
 
-def mark_bought(save_data, offer: TradeOffer) -> None:
-    if save_data is not None:
+def mark_bought(save_data: SaveData | None, offer: TradeOffer) -> None:
+    if save_data is not None and not offer.repeatable:
         save_data.flags[offer.key] = True
+        if offer.charm and offer.charm not in save_data.charms:
+            save_data.charms.append(offer.charm)

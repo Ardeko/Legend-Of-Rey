@@ -528,8 +528,43 @@ def main() -> int:
     check(abs(dead_game.scenes.current.player.body.center_x - moved_x) < 1.0,
           "DIRI oyuncuda R sifirlamiyor (kaza korumasi)")
 
+    # 16.12.2026: olu iken R artik sahnede ANINDA sifirlamiyor (R ayni
+    # zamanda FIRLAT - olurken bomba atan el kazayla sifirliyordu). Yol
+    # olum ekrani: ekran belirince FIRLAT eylemi (varsayilan R) yeniden
+    # deniyor. Belirmeden once basmak hicbir sey yapmiyor.
+    from src.ui.death import FADE_IN_FRAMES, DeathScene
     dead.player.dead = True
     dead.handle_event(reset_event)
+    check(dead_game.scenes.current is dead and dead.player.dead,
+          "olu iken sahnede R aninda sifirlamiyor")
+
+    def tick(key_down: bool = False) -> None:
+        dead_game.input.begin_frame()
+        if key_down:
+            dead_game.input.handle_event(reset_event)
+        dead_game.input.end_frame()
+        dead_game.scenes.update()
+        dead_game.scenes._flush()
+        if key_down:
+            dead_game.input.begin_frame()
+            dead_game.input.handle_event(
+                pygame.event.Event(pygame.KEYUP, key=pygame.K_r))
+            dead_game.input.end_frame()
+
+    dead.on_player_died(dead.player)
+    for _ in range(80):
+        tick()
+        if isinstance(dead_game.scenes.current, DeathScene):
+            break
+    screen = dead_game.scenes.current
+    check(isinstance(screen, DeathScene), "olum ekrani acildi")
+    screen.frames = 0
+    tick(key_down=True)
+    check(dead_game.scenes.current is screen,
+          "ekran belirmeden R yeniden denemiyor (kaza korumasi)")
+    for _ in range(FADE_IN_FRAMES):
+        tick()
+    tick(key_down=True)
     fresh = dead_game.scenes.current
     check(not fresh.player.dead, "R'den sonra oyuncu diri")
     check(fresh.player.health == fresh.player.max_health,

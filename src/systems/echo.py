@@ -38,7 +38,10 @@ import random
 from enum import IntEnum
 
 from src.config import (
-    ECHO_DAMAGE_TAKEN_MULTIPLIER, ECHO_TIER_CLEAR, ECHO_TIER_MURKY,
+    ECHO_DAMAGE_TAKEN_MULTIPLIER, ECHO_FORESIGHT_MIN_STRENGTH,
+    ECHO_FORESIGHT_MURKY_DELAY, ECHO_FORESIGHT_MURKY_RANGE,
+    ECHO_MOMENT_COOLDOWN_FRAMES, ECHO_MOMENT_FRAMES_CLEAR,
+    ECHO_MOMENT_FRAMES_MURKY, ECHO_TIER_CLEAR, ECHO_TIER_MURKY,
     ECHO_TIER_SILENT, ECHO_VIGNETTE_STRENGTH, SONAR_COOLDOWN_FRAMES,
     SONAR_PULSE_FRAMES,
 )
@@ -89,6 +92,10 @@ class EchoState:
         self.ask_cooldown = 0
         self.last_answer = Answer.NONE
         self.answer_frames = 0
+        # Cevap okunun yonu (-1 sol / +1 sag). Sahne `ask()`ten sonra
+        # kolyenin gercek yonune gore koyuyor; yalan TERSINI gosterir.
+        # 11.12.2026'ya kadar hic atanmiyordu ve ok hep saga bakiyordu.
+        self.answer_direction = 1
         # Yalan **karar** anindan bagimsiz olmali: ayni soru ayni karede
         # iki kez sorulursa ayni cevabi vermeli. Sahne basina sabit tohum.
         self._rng = random.Random(seed)
@@ -100,6 +107,13 @@ class EchoState:
         self.sonar_cooldown = 0
         self.sonar_frames = 0
         self._sonar_total = 0
+
+        # Yanki Ani (11.12.2026) - Yanki acikken bir vurusun icinden
+        # kacinmak. `moment_frames` > 0 iken sahne dunyayi yavaslatiyor.
+        self.moment_frames = 0
+        self.moment_total = 0
+        self.moment_cooldown = 0
+        self.moments = 0                 # Oturumda kac kez - test ve ipucu
 
     # --- Sorgular -----------------------------------------------------------
     @property
@@ -169,6 +183,11 @@ class EchoState:
         if self.sonar_frames > 0:
             self.sonar_frames -= 1
 
+        if self.moment_frames > 0:
+            self.moment_frames -= 1
+        if self.moment_cooldown > 0:
+            self.moment_cooldown -= 1
+
     # --- Soru sorma ---------------------------------------------------------
     def ask(self, cooldown: int = 90, display: int = 150) -> Answer:
         """Yanki'ya soru sorar. Cevabin **dogru olacagi garanti degil.**
@@ -218,3 +237,64 @@ class EchoState:
         if self._sonar_total <= 0 or self.sonar_frames <= 0:
             return 0.0
         return 1.0 - (self.sonar_frames / self._sonar_total)
+
+    # --- Onsezi (11.12.2026) ------------------------------------------------
+    @property
+    def attuned(self) -> bool:
+        """Dovus kazanclari icin Yanki yeterince acik mi.
+
+        Egrinin yarisi: tusa bir an dokunmak yetmiyor, gercekten ACIK
+        tutmak gerekiyor - yani bedel (karartma, hasar x1.25) odenmis olmali.
+        """
+        return not self.silent and self.strength >= ECHO_FORESIGHT_MIN_STRENGTH
+
+    def foresight(self, distance: float, tell_progress: float) -> float:
+        """Tell'deki bir saldirinin vuracagi yer ne kadar gorunur (0..1).
+
+        BERRAK: menzildeki her tell bastan gorunur.
+        BULANIK: yalniz yakindakiler ve tell'in sonuna dogru - "uyari var
+        detay yok" (gdd.md 4) cumlesinin dovus karsiligi.
+        SESSIZ: hic.
+        """
+        if not self.attuned:
+            return 0.0
+        if self.tier >= ECHO_TIER_CLEAR:
+            reach = SIGHT_RANGE[ECHO_TIER_CLEAR]
+            if distance > reach:
+                return 0.0
+            return self.strength
+        if distance > ECHO_FORESIGHT_MURKY_RANGE:
+            return 0.0
+        if tell_progress < ECHO_FORESIGHT_MURKY_DELAY:
+            return 0.0
+        span = 1.0 - ECHO_FORESIGHT_MURKY_DELAY
+        return self.strength * min(1.0, (tell_progress - ECHO_FORESIGHT_MURKY_DELAY)
+                                   / max(0.01, span) + 0.35)
+
+    # --- Yanki Ani ----------------------------------------------------------
+    def trigger_moment(self) -> bool:
+        """Kusursuz kacinma Yanki acikken oldu. Kabul edilirse True.
+
+        Bekleme bitmemisse ya da Yanki yeterince acik degilse reddedilir:
+        her kacinma bir an olsaydi odul siradanlasirdi.
+        """
+        if not self.attuned or self.moment_cooldown > 0:
+            return False
+        frames = (ECHO_MOMENT_FRAMES_CLEAR if self.tier >= ECHO_TIER_CLEAR
+                  else ECHO_MOMENT_FRAMES_MURKY)
+        self.moment_frames = frames
+        self.moment_total = frames
+        self.moment_cooldown = ECHO_MOMENT_COOLDOWN_FRAMES
+        self.moments += 1
+        return True
+
+    @property
+    def in_moment(self) -> bool:
+        return self.moment_frames > 0
+
+    @property
+    def moment_progress(self) -> float:
+        """0 = an yeni basladi, 1 = bitiyor."""
+        if self.moment_total <= 0 or self.moment_frames <= 0:
+            return 1.0
+        return 1.0 - self.moment_frames / self.moment_total

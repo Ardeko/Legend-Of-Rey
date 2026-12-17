@@ -11,6 +11,7 @@ zaten ayri bir sorumluluk - **hangi animasyon**, **hangi karede**.
 from __future__ import annotations
 
 from src.art.animation import CHARACTERS, pose_table
+from src.art import sprite_override
 from src.art.spritegen import weapon_tip
 from src.combat.combo import AttackPhase
 from src.config import (
@@ -130,6 +131,11 @@ def _feed_trail(player, state: str, progress: float) -> None:
     """
     spec = CHARACTERS.get(player.animator.character)
     if spec is None:
+        return
+    # AI seridi savurma izini (smear) karenin icinde tasiyor ve bicagi
+    # prosedurel pozdan baska yerden geciriyor: buradan hesaplanan uc AI
+    # bicaginin yolunu izlemez, iki iz ust uste biner (`sprite_override`).
+    if sprite_override.has_strips(spec.name):
         return
     pose_fn, count, looping = pose_table(spec.name).get(state, (None, 1, False))
     if pose_fn is None:

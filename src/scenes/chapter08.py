@@ -32,6 +32,7 @@ import math
 
 import pygame
 
+from src.systems import secrets as secret_ledger
 from src.art import palette
 from src.config import TILE_SIZE
 from src.core.input import Action
@@ -185,8 +186,9 @@ class Chapter08Scene(PlayScene):
         """
         self.resonance.unlocked = True
         self.taught = True
-        if self.echo is not None:
-            self.echo.restore()
+        # Kanca ile - yalniz `restore()` kademeyi kayda yazmiyordu.
+        if self.echo is not None and self.echo.restore():
+            self.on_echo_tier_changed(self.echo.tier, gained=True)
         if self.save_data is not None:
             self.save_data.flags["resonance"] = True
         # Yoldas artik takip ediyor - ates basi bitti.
@@ -279,7 +281,7 @@ class Chapter08Scene(PlayScene):
             if not chest.rect.colliderect(self.player.body.rect):
                 continue
             chest.open()
-            self.earned_gold += chest.gold
+            self.award_gold(chest.gold)
             self.secret_found = True
             self.pickup_juice(gold=True)
 
@@ -306,8 +308,7 @@ class Chapter08Scene(PlayScene):
         if data is not None:
             data.chapter = 8
             data.chapter_name = "chapter.fireside"
-            data.playtime_frames += self.frames
-            data.secrets_found += result.secrets_found
+            secret_ledger.record(data, 8, result.secrets_found)
         # Bolum 9'a baglaniyor.
         character = self.character
 
@@ -339,7 +340,8 @@ class Chapter08Scene(PlayScene):
 
     # --- Cizim --------------------------------------------------------------
     def draw_background(self, surface: pygame.Surface, offset) -> None:
-        cave_backdrop.draw(surface, offset, self.game.frame, self.depth)
+        cave_backdrop.draw(surface, offset, self.game.frame, self.depth,
+                           chapter=8)
 
     def draw_foreground(self, surface: pygame.Surface, offset) -> None:
         self._draw_fire(surface, offset)

@@ -19,6 +19,7 @@
     "settings_hint": "Display, audio and accessibility",
     "quit": "QUIT",
     "restored_from_backup": "Main save unreadable - restored from backup.",
+    "progress_saved": "Progress saved",
     "overwrite_warning": "Your save will be erased.",
     "overwrite_confirm": "START ANYWAY"
   },
@@ -43,7 +44,8 @@
     "status": "Chapter {chapter} · Echo {dots} · {gold} gold",
     "quit_failed": "Save failed. Please retry.",
     "skills": "SKILLS",
-    "skill_points": "Unspent skill points: {count}"
+    "skill_points": "Unspent skill points: {count}",
+    "quests": "QUESTS"
   },
   "character": {
     "heading": "WHO WILL YOU PLAY?",
@@ -81,6 +83,7 @@
     "tab_display": "DISPLAY",
     "tab_audio": "AUDIO",
     "tab_gameplay": "GAMEPLAY",
+    "tab_character": "CHARACTER",
     "fullscreen": "Fullscreen",
     "fullscreen_windowed": "Windowed",
     "fullscreen_on": "Fullscreen",
@@ -92,7 +95,7 @@
     "screen_shake": "Screen shake",
     "screen_shake_low": "Low",
     "screen_shake_normal": "Normal",
-    "screen_shake_note": "Turn it off if you feel motion sick.",
+    "screen_shake_note": "Turning this off also disables colour shifts on impact.",
     "colorblind": "Colourblind mode",
     "colorblind_none": "None",
     "colorblind_prot": "Protanopia",
@@ -101,6 +104,7 @@
     "ui_scale": "Interface size",
     "ui_scale_normal": "Normal",
     "ui_scale_large": "Large",
+    "ui_scale_note": "Large: health, notices, tip cards and key caps at double size.",
     "brightness": "Brightness",
     "brightness_note": "The game is dark - tune it to your screen.",
     "volume_master": "Master",
@@ -119,9 +123,14 @@
     "enemy_speed": "Enemy speed",
     "echo_penalty": "Echo penalty",
     "echo_penalty_note": "When off, dying does not lower your Echo tier.",
+    "echo_key": "Echo key",
+    "echo_key_hold": "Hold",
+    "echo_key_toggle": "Toggle",
+    "echo_key_note": "Toggle: press to open, press again to close.",
     "auto_combo": "Auto combo",
     "auto_combo_note": "When on, one button carries the chain.",
     "damage_numbers": "Damage numbers",
+    "damage_numbers_note": "When on, each blow's value shows above the target.",
     "rumble": "Controller rumble",
     "postfx": "Atmosphere layer",
     "postfx_low": "Subtle",
@@ -138,7 +147,18 @@
     "horror_off": "Off",
     "horror_note": "Reduced: shocks stay, sudden sound goes. Off: story same.",
     "flash_limit": "Flash limit",
-    "flash_limit_note": "Removes sudden flashes. Events still happen."
+    "flash_limit_note": "Removes sudden flashes. Events still happen.",
+    "gpu": "GPU rendering",
+    "gpu_note": "The game uses software rendering if GPU support is unavailable.",
+    "gpu_fallback": "GPU unavailable. Using software rendering.",
+    "gpu_bloom": "GPU bloom",
+    "gpu_bloom_note": "When off, software bloom follows the atmosphere setting.",
+    "crt": "CRT scanlines",
+    "crt_soft": "Soft",
+    "crt_note": "With GPU on, slightly darkens the bottom of each pixel row.",
+    "skin_rey": "Rey's look",
+    "skin_ardo": "Ardo's look",
+    "skin_note": "Companions and cutscenes use this look too."
   },
   "ability": {
     "sword": "SWORD  ·  attack with [{key}]",
@@ -625,7 +645,30 @@
     "epi_cemo_voices": "Rey, are the voices in your head still talking?",
     "epi_rey_fire": "No. My head is quiet. Everything around me is loud, though.",
     "epi_cemo_leaving": "Ardo, are you going away again?",
-    "epi_ardo_fire": "The road can wait. And if this fire waits too... I'll be back."
+    "epi_ardo_fire": "The road can wait. And if this fire waits too... I'll be back.",
+    "quest_mark_rey": "Cemo's mark. He came this way.",
+    "quest_mark_ardo": "A small hand carved this. Deep, in a hurry.",
+    "quest_stub_rey": "Someone burned this to the very end.",
+    "quest_stub_ardo": "A candle stub. Its owner never came back.",
+    "quest_stub_given_rey": "The Keeper set the stub on its plate. It burns again.",
+    "quest_stub_given_ardo": "It took it. Lit it without a word.",
+    "quest_stash_rey": "A cloak, and a note: \"Paid.\"",
+    "quest_stash_ardo": "He left his cloak. One word on the note: \"Paid.\" Efe...",
+    "quest_fire_rey": "Sit a while. Even the voice goes quiet here.",
+    "quest_fire_ardo": "Carved a little more of the wood. A wing now.",
+    "quest_fires_done_rey": "Four fires. None of them burned alone.",
+    "quest_fires_done_ardo": "Done. A wooden bird. For Cemo.",
+    "quest_map_mark_rey": "He scribbled on the map. Without looking, still walking.",
+    "quest_map_mark_ardo": "Efe drew again. You'll see when you get there, he says.",
+    "quest_map_half_rey": "He gave me the other half. There's a cross in the mine.",
+    "quest_map_half_ardo": "Efe gave his half. A cross in the mine. For us.",
+    "quest_marks_all_rey": "They were all his. He wrote to me the whole way.",
+    "quest_marks_all_ardo": "Five marks, one road. Smart kid.",
+    "quest_vault_rey": "A guard vault. Two seals, two different locks.",
+    "quest_vault_ardo": "The guards' coffer. Each seal is a riddle.",
+    "quest_vault_watched_rey": "Something's watching. The seal won't yield under eyes.",
+    "quest_vault_watched_ardo": "Eyes on me. Quietly, later.",
+    "ch18_kalachev_debt_paid": "So you found the note. Told you, Bear, I paid. The cloak's the interest."
   },
   "combat": {
     "counter": "COUNTER",
@@ -686,6 +729,8 @@
     "taken": "taken",
     "left": "left behind",
     "ghost": "Silent run",
+    "lift_bonus": "Lift bonus",
+    "tidy_bonus": "Tidy climb bonus",
     "continue": "Confirm to continue",
     "skill_point": "Skill point"
   },
@@ -721,7 +766,8 @@
     "torch": "Torch",
     "arrows": "Three Arrows",
     "bomb": "Bomb",
-    "shield": "Old Buckler"
+    "shield": "Old Buckler",
+    "echo_repair": "Echo Mending"
   },
   "boss": {
     "bloated_one": "THE BLOATED ONE",
@@ -737,6 +783,33 @@
     "bloody_whet_desc": "The longer the chain, the sharper the blade.",
     "fener": "LANTERN  -  +40% light radius, +10% damage in darkness",
     "fener_desc": "A light that burns even in the deepest dark.",
+    "quiver": "Deep Quiver",
+    "quiver_desc": "Carry up to 12 arrows instead of 9.",
+    "first_spark": "First Spark",
+    "first_spark_desc": "At zero combo, deal +15% melee damage.",
+    "kestrel": "Kestrel",
+    "kestrel_desc": "While airborne, deal +15% melee damage.",
+    "iron_knot": "Iron Knot",
+    "iron_knot_desc": "With a buckler, deal +10% melee damage.",
+    "faint_echo": "Faint Voice",
+    "faint_echo_desc": "With a weak Echo, deal +15% melee damage.",
+    "last_ember": "Last Ember",
+    "last_ember_desc": "At 25% HP or less, +20% melee damage.",
+    "chain_link": "Chain Link",
+    "chain_link_desc": "A broken combo halves instead of resetting.",
+    "returning_arrow": "Returning Arrow",
+    "returning_arrow_desc": "Every kill gives back an arrow.",
+    "still_water": "Still Water",
+    "still_water_desc": "Dodging through a blow slows the world.",
+    "blood_bond": "Blood Bond",
+    "blood_bond_desc": "Every kill restores a little health.",
+    "rusted_key": "Rusted Key",
+    "rusted_key_desc": "Trembles when an unfound secret is near.",
+    "ember_wrist": "Ember Wrist",
+    "ember_wrist_desc": "At 5+ combo, hits set enemies alight.",
+    "kalachev_cloak": "Kalachev's Cloak",
+    "kalachev_cloak_desc": "Seen later; the unaware stagger when hit.",
+    "arrow_returned": "Arrow returned",
     "unknown": "Unknown charm"
   },
   "skilltree": {
@@ -849,14 +922,29 @@
     "retry": "TRY AGAIN",
     "main_menu": "MAIN MENU",
     "resume_at": "Chapter {room} · from the start of the room you died in",
+    "resume_start": "Chapter {room} · from the start of the chapter",
+    "gold_dropped": "{count} gold left where you fell",
+    "gold_recovered": "Gold recovered: +{count}",
     "saved": "Saved"
   },
   "equipment": {
     "heading": "EQUIPMENT",
     "equipped": "equipped",
-    "hint": "[▴▾] select   [Enter] equip   [Esc] back",
-    "stat_line": "{hits} hits · {damage} dmg · {frames} frames · knockback {knockback}",
-    "ammo_heading": "CONSUMABLES"
+    "count": "{owned}/{total} weapons",
+    "equip_prompt": "[{key}] equip",
+    "footer": "[▴▾] select   [{equip}] equip   [{close}] close",
+    "ammo_heading": "CONSUMABLES",
+    "ammo_cycle": "[◂▸] switch",
+    "stat_speed": "Finisher speed",
+    "frames": "{frames} fr",
+    "reach": "Reach +{px}",
+    "desc_fists": "Always at hand. One short blow — the last resort without a weapon.",
+    "desc_sword": "Three balanced hits. The finisher is heavy and can't be cancelled — swinging it is a choice.",
+    "desc_dagger": "Fast and short. Three hits, quick recovery; never far from a dodge.",
+    "desc_axe": "Slow and heavy. Two hits; the second lands the hardest blow and sends foes flying.",
+    "desc_whisper": "The Echo's voice made a blade. The finisher sends a piercing wave that reaches the far ones.",
+    "desc_spear": "Long and narrow. Strikes from beyond the enemy's reach; the finisher lunges.",
+    "desc_sickle": "A wide four-hit arc. The finisher swings the chain both ways — an answer to the one behind."
   },
   "chapter07": {
     "order_hint": "[{key}] Send Rey through the gap",
@@ -885,6 +973,7 @@
     "err_last_key": "That's another action's only key",
     "companion_wait": "Companion: wait",
     "resonate": "Resonance",
+    "throw": "Throw",
     "switch": "Switch character"
   },
   "companion": {
@@ -920,7 +1009,13 @@
     "weapon_sickle": "[{key}] last blow cuts both sides",
     "rig_fast": "[{key}] hold — release the brake, the rig speeds up",
     "sneak": "Hold {key} to walk unheard",
-    "sneak_title": "SNEAK"
+    "sneak_title": "SNEAK",
+    "foresight": "Hold {key} — see where a blow will land",
+    "foresight_title": "ECHO FORESIGHT",
+    "echo_moment": "Echo on: dodge a blow and time slows",
+    "echo_moment_title": "ECHO MOMENT",
+    "shadow": "Immune in the dark. Lure it into light.",
+    "shadow_title": "SHADOW SHAMBLER"
   },
   "chapter08": {
     "first_crystal": "Crystal shattered — sound is a weapon",
@@ -1017,10 +1112,91 @@
   },
   "shop": {
     "title_travel": "CANDLE KEEPER",
+    "charm": "Charm",
+    "save_failed": "Could not save the charm. You kept your gold.",
     "footer": "[{buy}] buy   [{leave}] leave",
     "full": "full",
     "full_toast": "No room in the bag",
+    "echo_whole": "The Echo is already clear",
+    "echo_whole_short": "clear",
     "shield_toast": "The Old Buckler is on your back: it takes the first blow, then breaks.",
-    "refund_toast": "The Keeper took back his old wares: +{gold} gold"
+    "refund_toast": "The Keeper took back his old wares: +{gold} gold",
+    "shield_desc": "Takes the first blow, then breaks.",
+    "torch_desc": "A light to carry. Pushes the dark back.",
+    "echo_repair_desc": "Clears a murky Echo by one tier."
+  },
+  "journal": {
+    "title": "QUESTS",
+    "empty": "Nothing yet. The road is long.",
+    "chapter": "Chapter {chapter}",
+    "progress": "{done}/{total}",
+    "complete": "Complete",
+    "reward": "Reward: {reward}",
+    "unknown_step": "???",
+    "back": "Back",
+    "updated": "Journal updated"
+  },
+  "quest": {
+    "cemo_marks": {
+      "title": "Cemo's Marks",
+      "desc": "Marks carved at a child's height. The eye alone can't see them.",
+      "reward": "Rusted Key",
+      "b3": "In the cellar, among the candles",
+      "b5": "In the flooded cistern",
+      "b7": "In the narrow rift",
+      "b9": "In the bell tower",
+      "b11": "Among the mirrors",
+      "b13": "The last mark"
+    },
+    "spent_candles": {
+      "title": "Spent Candles",
+      "desc": "Candle stubs of dead adventurers. The Keeper wants them.",
+      "reward": "Skill point · Ember Wrist",
+      "b3": "The stub in the cellar",
+      "b7": "The stub in the rift",
+      "b12": "The stub on the descent",
+      "b16": "The stub in the mine"
+    },
+    "half_map": {
+      "title": "The Other Half of the Map",
+      "desc": "Half a map at the camp. The other half is with whoever drew it.",
+      "reward": "Kalachev's Cloak",
+      "b5": "Kalachev, at the cistern",
+      "b6": "Before the iron gates",
+      "b10": "On the hanging bridges",
+      "b13": "In the gaol",
+      "b15": "The other half",
+      "stash": "The stash"
+    },
+    "guard_vaults": {
+      "title": "Guard Vaults",
+      "desc": "The guards' sealed rooms. A charm in each.",
+      "reward": "Chain Link · Returning Arrow · Still Water · Blood Bond",
+      "b6": "Behind the iron gates",
+      "b9": "Beneath the bells",
+      "b11": "Behind the mirrors",
+      "b15": "Among the cocoons"
+    },
+    "roadside_fires": {
+      "title": "Roadside Fires",
+      "desc": "Fires lit along the way. Sit for a while.",
+      "reward": "Skill point",
+      "b4": "The camp fire",
+      "b8": "The fireside",
+      "b12": "The fire at the descent",
+      "b16": "The fire in the mine"
+    }
+  },
+  "skin": {
+    "heading": "HOW DO YOU WANT TO LOOK?",
+    "rey_ai": "New art",
+    "rey_ai_note": "Red cape, blue tunic, single braid.",
+    "ardo_ai": "Fur mantle",
+    "ardo_ai_note": "Wide fur mantle, dark steel plate.",
+    "ardo_v1": "Bearded",
+    "ardo_v1_note": "First drawing: full beard, steel plate, brown cape.",
+    "classic": "Classic",
+    "classic_note": "The original look: code-drawn pixels.",
+    "later": "You can change it later in the Character tab of Settings."
   }
 }

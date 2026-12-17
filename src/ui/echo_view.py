@@ -54,6 +54,8 @@ def clear_cache() -> None:
     ve her karede tek tek donusturulmeye baslaniyorlar.
     """
     _vignette_cache.clear()
+    _outline_cache.clear()
+    _tint_cache.clear()
 
 
 def draw_reveal(surface: pygame.Surface, offset: tuple[int, int],
@@ -128,23 +130,69 @@ def draw_phantom(surface: pygame.Surface, offset: tuple[int, int],
 
 def _draw_silhouette(surface, enemy, ox: int, oy: int, fade: float,
                      echo) -> None:
-    """Dusmanin siluetı - duvar ardindan gorunur."""
-    rect = enemy.body.rect.move(-ox, -oy)
-    # **Ortaya cikanlar MOR** (24.08.2026). Eskiden camgobegiydi
-    # ("echo"/"echo_bright") ve Yanki'nin SESI mordu - iki farkli renk
-    # ailesi. Oyuncu mor bir seyin fisildadigini goruyordu, sonra
-    # camgobegi bir gorus yetenegi kazaniyordu ve ikisi arasinda hicbir
-    # gorsel bag yoktu (Arda'nin tespiti: "mor konusan seyin senin yankin
-    # oldugunu anlamasi lazim").
-    #
-    # Artik uc kanal da ayni renkte: ses mor, aktifken vinyet mor
-    # (TIER_TINT), ortaya cikanlar mor. "Mor olan sey sana gosteriyor."
+    """Dusmanin Yanki konturu - sprite'in KENDI cizgisi, blok degil.
+
+    **11.12.2026'ya kadar dolgun bir mor dikdortgendi** (alfa 150). Ekranda
+    zaten gorunen dusmanin ustune basiliyor ve tell pozunu, tehlike
+    parlamasini, silahi tamamen ortuyordu: Yanki'yi acan oyuncu dovuste
+    dusmani OKUYAMIYORDU. Yanki'nin "kullanissiz" bulunmasinin bir sebebi
+    buydu. Artik sprite'in maskesinden cikan ince bir kontur + cok hafif
+    bir ic dolgu: dusman gorunur kaliyor, Yanki onu "isaretliyor".
+
+    Renk ailesi ayni (24.08.2026 karari): ses mor, vinyet mor, ortaya
+    cikanlar mor - "mor olan sey sana gosteriyor".
+    """
     colour = palette.color("violet_bright" if echo.tier == ECHO_TIER_CLEAR
                            else "violet")
-    ghost = pygame.Surface(rect.size, pygame.SRCALPHA)
-    ghost.fill((*colour, int(150 * fade * echo.strength)))
-    surface.blit(ghost, rect.topleft)
-    pygame.draw.rect(surface, colour, rect, 1)
+    rendered = getattr(enemy, "last_render", None)
+    if rendered is None:
+        rect = enemy.body.rect.move(-ox, -oy)
+        pygame.draw.rect(surface, colour, rect, 1)
+        return
+    image, (wx, wy) = rendered
+    x, y = int(wx) - ox, int(wy) - oy
+    points = _outline_points(image)
+    if not points:
+        return
+    alpha_fill = int(38 * fade * echo.strength)
+    if alpha_fill > 0:
+        tint = _tint_mask(image, colour, alpha_fill)
+        surface.blit(tint, (x, y))
+    edge = colour if fade > 0.5 else palette.color("violet")
+    for px, py in points:
+        surface.set_at((x + px, y + py), edge)
+
+
+_outline_cache: dict[int, list[tuple[int, int]]] = {}
+_tint_cache: dict[tuple[int, tuple, int], pygame.Surface] = {}
+
+
+def _outline_points(image: pygame.Surface) -> list[tuple[int, int]]:
+    """Sprite'in dis kontur pikselleri - kare yuzeyi basina bir kez."""
+    key = id(image)
+    points = _outline_cache.get(key)
+    if points is None:
+        mask = pygame.mask.from_surface(image, 40)
+        points = mask.outline() if mask.count() else []
+        if len(_outline_cache) > 512:
+            _outline_cache.clear()
+        _outline_cache[key] = points
+    return points
+
+
+def _tint_mask(image: pygame.Surface, colour, alpha: int) -> pygame.Surface:
+    """Sprite seklinde yari saydam mor dolgu (dikdortgen degil)."""
+    step = max(1, alpha // 8) * 8          # onbellek kademeli
+    key = (id(image), tuple(colour), step)
+    tint = _tint_cache.get(key)
+    if tint is None:
+        mask = pygame.mask.from_surface(image, 40)
+        tint = mask.to_surface(setcolor=(*colour, step),
+                               unsetcolor=(0, 0, 0, 0)).convert_alpha()
+        if len(_tint_cache) > 512:
+            _tint_cache.clear()
+        _tint_cache[key] = tint
+    return tint
 
 
 def _draw_crack(surface, wall, ox: int, oy: int, echo) -> None:
@@ -274,6 +322,10 @@ def _draw_chroma(surface: pygame.Surface, echo) -> None:
     surface.blit(ghost, (CHROMA_SHIFT, 0), special_flags=pygame.BLEND_RGB_ADD)
 
 
+ANSWER_ARROW_HALF = 6             # Cevap okunun yarim boyu (px)
+ANSWER_ARROW_HEAD = 4             # Ok ucunun derinligi (px)
+
+
 def draw_answer(surface: pygame.Surface, offset: tuple[int, int],
                 echo, player) -> None:
     """Yanki'nin cevabi - kelimesiz.
@@ -292,9 +344,138 @@ def draw_answer(surface: pygame.Surface, offset: tuple[int, int],
         # Eksik cevap titrer - guvenilmezligi hareketiyle belli eder.
         x += int(math.sin(echo.answer_frames * 0.4) * 2)
 
-    # Cevap oku da Yanki'nin isi - ayni mor.
+    # Cevap oku da Yanki'nin isi - ayni mor. 11.12.2026'ya kadar yukari
+    # egik bir ucgendi ve yonu hic degismiyordu (`answer_direction`
+    # atanmiyordu); simdi kolyenin yonune (ya da yalaninda tersine)
+    # bakan yatay bir ok: sap + uc. Koyu kontur, acik zeminde de okunsun.
     colour = palette.color("violet_bright")
-    direction = echo.answer_direction if hasattr(echo, "answer_direction") else 1
-    for i in range(7):
-        width = 7 - i
-        surface.fill(colour, (x + direction * i - width // 2, y - i, width, 1))
+    edge = palette.color("violet_dark")
+    direction = echo.answer_direction or 1
+    tip = x + direction * ANSWER_ARROW_HALF
+    tail = x - direction * ANSWER_ARROW_HALF
+    shaft_end = tip - direction * ANSWER_ARROW_HEAD
+    left, right = sorted((tail, shaft_end))
+    surface.fill(edge, (left - 1, y - 2, right - left + 3, 5))
+    for i in range(ANSWER_ARROW_HEAD + 1):
+        column = tip - direction * i
+        surface.fill(edge, (column - 1, y - i - 1, 3, 2 * i + 3))
+    surface.fill(colour, (left, y - 1, right - left + 1, 3))
+    for i in range(ANSWER_ARROW_HEAD + 1):
+        surface.fill(colour, (tip - direction * i, y - i, 1, 2 * i + 1))
+
+
+# --- Yanki 2.0 (11.12.2026) ---------------------------------------------------
+# Onsezi ve Yanki Ani - `systems/echo.py` ve `config.py` YANKI 2.0 basligi.
+# Renk ayni aile (mor): "mor olan sey sana gosteriyor" kurali burada da.
+
+MOMENT_RING_FRAMES = 16          # Anin acilis halkasi bu kadar genisler
+MOMENT_RING_RADIUS = 64
+MOMENT_TINT = 0.18               # Yavas dunyanin sonme payi (carpim)
+
+
+def draw_foresight(surface: pygame.Surface, offset: tuple[int, int],
+                   echo, player, enemies) -> None:
+    """Onsezi: tell'deki dusmanin VURACAGI yer, dolan bir serit olarak.
+
+    Serit dusmanin tarafindan ucuna dogru tell ilerledikce doluyor; dolu
+    oldugu an vurus iniyor. Yani hem NEREYE hem NE ZAMAN okunuyor - ve
+    sekil olarak, renge bagli degil (CLAUDE.md 10).
+
+    Sessiz dusman gorunmuyor (Katman 3 kurali) ve kutusunu kendi kuran
+    dusman (ok, patlama, boss) `foresight_rect` ile `None` donuyor.
+    """
+    if not echo.attuned:
+        return
+    ox, oy = offset
+    px, py = player.body.center_x, player.body.center_y
+    for enemy in enemies:
+        if getattr(enemy, "dead", False) or not getattr(enemy, "telegraphing", False):
+            continue
+        if not getattr(enemy, "echo_visible", True):
+            continue
+        rect_fn = getattr(enemy, "foresight_rect", None)
+        rect = rect_fn() if rect_fn is not None else None
+        if rect is None:
+            continue
+        distance = math.hypot(enemy.body.center_x - px, enemy.body.center_y - py)
+        progress = enemy.tell_progress
+        weight = echo.foresight(distance, progress)
+        if weight <= 0.0:
+            continue
+        _draw_strike(surface, rect.move(-ox, -oy), enemy.facing, progress,
+                     weight, echo.tier)
+
+
+def _draw_strike(surface: pygame.Surface, rect: pygame.Rect, facing: int,
+                 progress: float, weight: float, tier: int) -> None:
+    if rect.width <= 0 or rect.height <= 0:
+        return
+    bright = palette.color("violet_bright" if tier == ECHO_TIER_CLEAR
+                           else "violet")
+    zone = pygame.Surface(rect.size, pygame.SRCALPHA)
+    zone.fill((*bright, int(22 * weight)))
+    # Dolan serit: dusmanin tarafindan uca.
+    filled = max(1, int(rect.width * min(1.0, progress)))
+    fill_x = 0 if facing > 0 else rect.width - filled
+    zone.fill((*bright, int(64 * weight)), (fill_x, 0, filled, rect.height))
+    surface.blit(zone, rect.topleft)
+    # Zemin cizgisi: dolan kismin ALT kenari parlak - serit ince kalsa da
+    # ne kadarinin doldugu okunur.
+    surface.fill(bright, (rect.x + fill_x, rect.bottom - 1, filled, 1))
+    # Kose isaretleri - tam cerceve kutuyu "duvar" gibi gosteriyordu.
+    corner = palette.color("bone") if progress > 0.8 else bright
+    arm = 3
+    for cx, cy, dx, dy in ((rect.left, rect.top, 1, 1),
+                           (rect.right - 1, rect.top, -1, 1),
+                           (rect.left, rect.bottom - 1, 1, -1),
+                           (rect.right - 1, rect.bottom - 1, -1, -1)):
+        pygame.draw.line(surface, corner, (cx, cy), (cx + dx * arm, cy))
+        pygame.draw.line(surface, corner, (cx, cy), (cx, cy + dy * arm))
+
+
+def draw_exposed(surface: pygame.Surface, offset: tuple[int, int],
+                 enemies, frame: int) -> None:
+    """ACIK dusman: Yanki Ani'nin odulu. Yanki kapansa da gorunur -
+    kazanilmis bir sey, acik tutulan bir duyu degil."""
+    ox, oy = offset
+    for enemy in enemies:
+        left = getattr(enemy, "exposed_frames", 0)
+        if left <= 0 or getattr(enemy, "dead", False):
+            continue
+        rect = enemy.body.rect.move(-ox, -oy).inflate(4, 4)
+        # Son yarim saniye titreyerek sonuyor - bittigini haber veriyor.
+        if left < 30 and (frame // 3) % 2:
+            continue
+        colour = palette.color("violet_bright")
+        pygame.draw.rect(surface, colour, rect, 1)
+        # Bas ustunde elmas: renk gormeyen oyuncu da sekli gorur.
+        cx, top = rect.centerx, rect.top - 5
+        pygame.draw.polygon(surface, palette.color("bone"),
+                            ((cx, top - 3), (cx + 3, top), (cx, top + 3),
+                             (cx - 3, top)))
+
+
+def draw_moment(surface: pygame.Surface, offset: tuple[int, int],
+                echo, player) -> None:
+    """Yanki Ani: dunya yavaslarken sonuk bir mor perde ve acilis halkasi."""
+    if not echo.in_moment:
+        return
+    progress = echo.moment_progress
+    # Perde: anin basinda en koyu, sonunda kalkiyor.
+    shade = MOMENT_TINT * (1.0 - progress)
+    level = int(255 * (1.0 - shade))
+    blue = min(255, level + int(40 * shade))
+    surface.fill((level, int(level * 0.92), blue),
+                 special_flags=pygame.BLEND_RGB_MULT)
+    elapsed = echo.moment_total - echo.moment_frames
+    if elapsed > MOMENT_RING_FRAMES:
+        return
+    ox, oy = offset
+    t = elapsed / MOMENT_RING_FRAMES
+    radius = max(2, int(MOMENT_RING_RADIUS * (1.0 - (1.0 - t) ** 3)))
+    px = int(player.body.center_x) - ox
+    py = int(player.body.center_y) - oy
+    ring = pygame.Surface((radius * 2 + 4, radius * 2 + 4), pygame.SRCALPHA)
+    pygame.draw.circle(ring, (*palette.color("violet_bright"), int(220 * (1 - t))),
+                       (radius + 2, radius + 2), radius, 2)
+    surface.blit(ring, (px - radius - 2, py - radius - 2))

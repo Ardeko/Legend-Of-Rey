@@ -107,6 +107,13 @@ def finish(rows: list[list[str]]) -> list[str]:
 #
 # Yaratik da oyuncuyu oldurmuyor (Bolum 3'te tanistilar): tehdit degil
 # **bilmece**.
+#
+# **16.12.2026 - tavandan isik huzmesi.** Ders ayni kaliyor (karanlikta
+# kilic bosa gider), ama oda artik **cozulebilir**: kural ipucu "isiga
+# cek" diyordu ve cekilecek isik yoktu (Arda: *"ilk dusmani
+# kesemiyorum"*). Huzme oyuncu ile yaratigin arasinda: yaratik oyuncuya
+# yururken isiga giriyor, isikta duruyor, kesiliyor.
+ENTRY_SHAFT_COLUMN = 8       # oda 1 icinde, tile
 _ROOM1_WIDTH = 20
 _r1 = _room(_ROOM1_WIDTH, left_wall=True)
 stamp(_r1, 3, 13, "R")

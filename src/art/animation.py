@@ -30,6 +30,8 @@ from dataclasses import replace
 import pygame
 
 from src.art.spritegen import CharSpec, Pose, draw_humanoid
+from src.config import (ENEMY_IDLE_POSES, ENEMY_TELL_POSES, ENEMY_WALK_POSES,
+                        RUN_START_POSES)
 
 TAU = math.tau
 
@@ -121,6 +123,99 @@ def _run(t: float) -> Pose:
         weapon_angle=math.pi / 2 + 0.6,
         cape_sway=1.2 + math.sin(angle) * 0.4,
     )
+
+
+def _run_start(t: float) -> Pose:
+    """Tabanı yükle, arkadaki ayakla it, ilk açık adıma bağlan."""
+    return _keyframes((
+        (0.0, Pose(
+            lean=0.28, head_dx=0.6, squash=0.94,
+            leg_front=(1.30, 0.44), leg_back=(1.65, 0.14),
+            arm_front=(1.04, 0.34), arm_back=(1.72, 0.25),
+            weapon_angle=2.64, cape_sway=-0.25)),
+        (0.45, Pose(
+            lean=0.98, head_dx=2.2, squash=0.88,
+            leg_front=(1.90, 0.30), leg_back=(1.08, 0.72),
+            arm_front=(0.45, 0.52), arm_back=(2.18, 0.44),
+            weapon_angle=2.86, cape_sway=0.12)),
+        (1.0, replace(_run(0.17), lean=0.76, head_dx=1.6, weapon_angle=2.58)),
+    ), t)
+
+
+def _pivot(t: float) -> Pose:
+    """Yön değiştiği karede ağırlık iki ayağın arasında, kumaş eski yönde."""
+    return Pose(
+        squash=0.91, head_dx=0.35, leg_back=(1.82, 0.24),
+        leg_front=(1.01, 0.54), arm_front=(0.79, 0.32),
+        arm_back=(2.16, 0.42), weapon_angle=2.78, cape_sway=-1.2)
+
+
+def _enemy_idle(t: float) -> Pose:
+    """Göğüs yükselirken baş ve bilekler farklı fazda takip eder."""
+    a = TAU * t
+    breath, lag = math.sin(a), math.sin(a - math.pi / 3)
+    return Pose(
+        lean=0.13 * lag, squash=0.95 + 0.035 * breath,
+        head_dx=0.55 * lag, head_dy=0.38 * math.cos(a),
+        leg_back=(1.73, 0.10), leg_front=(1.28, 0.28),
+        arm_back=(1.89 + 0.13 * lag, 0.16),
+        arm_front=(0.95 - 0.13 * breath, 0.30 + 0.12 * lag),
+        weapon_angle=2.87 + 0.08 * lag, cape_sway=0.42 * lag)
+
+
+def _walk(t: float) -> Pose:
+    """Düşman adımı. Destek ayağı alçakta kalır, öteki diz öne katlanır."""
+    a = TAU * t
+    stride, lift = math.sin(a), math.cos(a)
+    swing = math.sin(a - math.pi / 6)
+    return Pose(
+        dy=0.82 * stride ** 2, lean=0.30 + 0.09 * swing,
+        head_dx=0.65 + 0.4 * swing, head_dy=0.35 * math.sin(2 * a),
+        squash=0.97,
+        leg_front=(1.51 + 0.49 * stride - 0.32 * max(0, lift), 0.12 + 0.80 * max(0, lift)),
+        leg_back=(1.51 - 0.49 * stride - 0.32 * max(0, -lift), 0.12 + 0.80 * max(0, -lift)),
+        arm_front=(1.03 - 0.51 * swing, 0.32),
+        arm_back=(1.70 + 0.52 * swing, 0.30),
+        weapon_angle=2.91 + 0.13 * swing, cape_sway=0.68 + 0.32 * swing)
+
+
+def _tell(t: float) -> Pose:
+    """Ön kolu geri çekip kaldır, son anda ağırlığı öne ver."""
+    load = math.sin(t * math.pi / 2)
+    release = _ease((t - 0.70) / 0.30)
+    return Pose(
+        lean=-0.22 - 0.64 * load + 0.39 * release,
+        head_dx=-1.6 * load + 0.82 * release, squash=0.95 - 0.09 * load,
+        leg_back=(1.83, 0.28), leg_front=(1.06, 0.57),
+        arm_back=(1.04 - 0.66 * t, 0.26),
+        arm_front=(2.57 + 1.56 * load, 0.20 + 0.38 * t),
+        weapon_angle=3.04 + 0.27 * t, cape_sway=-0.65 * load + 0.4 * release)
+
+
+def _guard_idle(t: float) -> Pose:
+    """Hazırlığa girerken eldeki uzun parçanın yönü birden ters dönmesin."""
+    wave = math.sin(TAU * t)
+    return replace(_enemy_idle(t), arm_front=(1.06 - 0.10 * wave, 0.22),
+                   weapon_angle=0.22 + 0.05 * wave)
+
+
+def _guard_walk(t: float) -> Pose:
+    wave = math.sin(TAU * t)
+    return replace(_walk(t), arm_front=(1.22 - 0.20 * wave, 0.22),
+                   weapon_angle=0.16 + 0.07 * wave)
+
+
+def _aim(t: float) -> Pose:
+    """Mızrak ucu yükselirken arka el gövdeye yaklaşır."""
+    return replace(_tell(t), arm_front=(1.12 - 0.28 * t, 0.14),
+                   arm_back=(0.45 + 1.60 * t, -0.62 - t),
+                   weapon_angle=0.28 * (1.0 - t))
+
+
+def _draw_bow(t: float) -> Pose:
+    """Yayı omuz hizasına kaldırırken kiriş eli çeneye gelir."""
+    return replace(_aim(t), arm_front=(0.65 - 0.80 * t, 0.14),
+                   arm_back=(0.58 + 1.95 * t, -0.95 - 1.50 * t))
 
 
 # Ziplama: kalkis -> yukselis -> tepe. Oyuncuda DIKEY HIZLA suruluyor
@@ -419,8 +514,14 @@ def _land(t: float) -> Pose:
         arm_front=(math.pi / 2 - 0.55 * dip, 0.35),
         arm_back=(math.pi / 2 + 0.50 * dip, 0.30),
         weapon_angle=math.pi / 2 + 0.5,
-        cape_sway=1.6 * (1.0 - dip),      # kumas govdeden sonra oturur
+        cape_sway=1.6 * (1.0 - dip),
     )
+
+
+def _player_land(t: float) -> Pose:
+    """İlk anda kumaş havada, çökerken alçalır, son pozda yay devralır."""
+    return replace(_land(t), weapon_angle=2.74,
+                   cape_sway=1.1 * (1.0 - t) - math.sin(math.pi * t))
 
 
 # Uzanma - bir seye elini uzatmak (B3 "Mor": alevin soguk oldugunu
@@ -532,11 +633,38 @@ ARDO_ANIMATIONS: dict[str, tuple] = {
     "attack3": (_ardo_attack_crash, ATTACK_POSES, False),
 }
 
+PLAYER_TRANSITIONS = {"land": (_player_land, ANIMATIONS["land"][1], False),
+                      "run_start": (_run_start, RUN_START_POSES, False),
+                      "pivot": (_pivot, 1, False)}
+REY_POSES = {**ANIMATIONS, **PLAYER_TRANSITIONS}
+ARDO_POSES = {**ARDO_ANIMATIONS, **PLAYER_TRANSITIONS}
+ENEMY_POSES = {
+    **ANIMATIONS,
+    "idle": (_enemy_idle, ENEMY_IDLE_POSES, True),
+    "run": (_walk, ENEMY_WALK_POSES, True),
+    "tell": (_tell, ENEMY_TELL_POSES, False),
+}
+SPEARMAN_POSES = {
+    **ENEMY_POSES,
+    "idle": (_guard_idle, ENEMY_IDLE_POSES, True),
+    "run": (_guard_walk, ENEMY_WALK_POSES, True),
+    "tell": (_aim, ENEMY_TELL_POSES, False),
+}
+ARCHER_POSES = {**SPEARMAN_POSES, "tell": (_draw_bow, ENEMY_TELL_POSES, False)}
+
 
 def pose_table(name: str) -> dict[str, tuple]:
     """Karaktere gore animasyon tablosu."""
     if name.startswith("ardo"):
-        return ARDO_ANIMATIONS
+        return ARDO_POSES
+    if name.startswith("rey"):
+        return REY_POSES
+    if name == "archer":
+        return ARCHER_POSES
+    if name == "spearman":
+        return SPEARMAN_POSES
+    if name in ENEMY_NAMES:
+        return ENEMY_POSES
     return ANIMATIONS
 
 
@@ -559,6 +687,8 @@ def build_animation(spec: CharSpec, state: str,
                     shadow: bool = True) -> list[pygame.Surface]:
     """Bir durumun tum karelerini uretir (saga bakar halde)."""
     pose_fn, count, looping = pose_table(spec.name).get(state, ANIMATIONS["idle"])
+    if state in ("idle", "run") and spec.name in ("jet", "jet_unarmed"):
+        spec = replace(spec, long_hair=True, hair_length=5.0)
     frames: list[pygame.Surface] = []
     for index in range(count):
         # Donguseller [0,1) tarar (son kare ilkine esit olmasin);
@@ -567,6 +697,8 @@ def build_animation(spec: CharSpec, state: str,
         pose = pose_fn(t)
         if sway_bias:
             pose = replace(pose, cape_sway=pose.cape_sway + sway_bias)
+        if spec.name == "kalachev" and state not in ("idle", "run"):
+            pose = replace(pose, cape_sway=0.0)
         frames.append(draw_humanoid(spec, pose, shadow=shadow).resolve())
     return frames
 
@@ -576,12 +708,12 @@ def build_sprite_set(spec: CharSpec,
                      shadow: bool = True) -> dict[str, list[pygame.Surface]]:
     """Bir karakterin tum animasyonlari. Baslangicta bir kez uretilir."""
     return {state: build_animation(spec, state, sway_bias, shadow=shadow)
-            for state in ANIMATIONS}
+            for state in pose_table(spec.name)}
 
 
 def has_cloth(spec: CharSpec) -> bool:
     """Sallanacak bir seyi var mi? Yoksa varyant uretmek bos maliyet."""
-    return bool(spec.cape or spec.long_hair or spec.hem or spec.tail)
+    return bool(spec.cape or spec.long_hair or spec.hem or spec.tail or spec.hood)
 
 
 # --- Karakter kutuphanesi ---------------------------------------------------
@@ -736,7 +868,7 @@ SHAMBLER_SPEC = CharSpec(
     # Bacaklar bir donem 3.4'tu ve siluet bacaksiz bir sutuna donuyordu -
     # govdeyi kisaltip bacagi uzatmak ikisini de cozdu.
     thigh=4.4, shin=4.4, upper_arm=5.0, fore_arm=5.2,
-    head_radius=3.4, torso_height=5.6, torso_width=6.0,
+    head_radius=2.8, torso_height=5.6, torso_width=6.0,
     limb_width=2.5, shoulder_width=5.0,
     # Deri ve giysi **ayri zincir**: bir donem ikisi de "rot" idi ve dusman
     # tek duz kutle gibi okunuyordu. Curuyen et uzerinde kahverengi pacavra.
@@ -860,7 +992,7 @@ ROTTED_ONE_SPEC = CharSpec(
 SHIELDBEARER_SPEC = CharSpec(          # Kalkanli
     name="shieldbearer",
     cell_width=44, cell_height=40, foot_y=34,
-    head_radius=3.5, torso_height=6.6, torso_width=7.0,
+    head_radius=3.05, torso_height=6.6, torso_width=7.0,
     thigh=4.4, shin=4.4, upper_arm=4.0, fore_arm=4.0,
     limb_width=2.7, shoulder_width=6.6,
     skin="moss", hair="hair_dark", cloth="leather",
@@ -886,7 +1018,7 @@ SPEARMAN_SPEC = CharSpec(              # Mizrakli
 ARCHER_SPEC = CharSpec(                # Okcu
     name="archer",
     cell_width=48, cell_height=40, foot_y=34,
-    head_radius=3.3, torso_height=6.0, torso_width=5.6,
+    head_radius=3.15, torso_height=6.0, torso_width=5.6,
     thigh=4.6, shin=4.6, upper_arm=4.0, fore_arm=4.0,
     limb_width=2.2, shoulder_width=5.4,
     skin="moss", hair="hair_dark", cloth="moss",
@@ -898,15 +1030,16 @@ ARCHER_SPEC = CharSpec(                # Okcu
 COMMANDER_SPEC = CharSpec(             # Komutan
     name="commander",
     cell_width=52, cell_height=48, foot_y=41,   # Kadronun en uzunu
-    head_radius=3.8, torso_height=8.2, torso_width=8.0,
-    thigh=5.6, shin=5.6, upper_arm=4.8, fore_arm=4.8,
+    # Geniş omuzlar ve sorguç korunur. Gölge dahil 32 piksele sığar.
+    head_radius=3.2, torso_height=6.4, torso_width=8.0,
+    thigh=4.6, shin=4.6, upper_arm=4.2, fore_arm=4.2,
     limb_width=3.0, shoulder_width=8.4,
     skin="moss", hair="hair_dark", cloth="cloth_grey",
     cloth_dark="shadow", armor="brass", accent="gore",
     shoulder_pads=True, shoulder_chain="brass", cape=True,
     pointed_ears=True,
     weapon="axe", weapon_chain="brass",
-    crest=5.0, crest_chain="gore",      # Yuksek tepelik - kalabalikta bulunur
+    crest=3.0, crest_chain="gore",
 )
 
 # --- KATMAN 3 · Yanki'nin Cocuklari -----------------------------------------
@@ -937,7 +1070,7 @@ ECHOING_SPEC = CharSpec(               # Yankilayan - sesini taklit eder
     # Oyuncunun oranlarina KASITLI olarak yakin - "seni taklit ediyor"
     # rahatsizligi buradan gelir. Ama uzuvlar bir tik uzun: tam degil,
     # neredeyse. Tekinsiz vadi bilincli.
-    head_radius=3.9, torso_height=7.4, torso_width=6.2,
+    head_radius=3.4, torso_height=7.4, torso_width=6.2,
     thigh=5.2, shin=5.2, upper_arm=4.4, fore_arm=4.6,
     limb_width=2.3, shoulder_width=5.4,
     skin="arcane", hair="arcane", cloth="arcane",
@@ -950,7 +1083,7 @@ ECHOING_SPEC = CharSpec(               # Yankilayan - sesini taklit eder
 SPLITTER_SPEC = CharSpec(              # Bolunen - vurunca ikiye ayrilir
     name="splitter",
     cell_width=48, cell_height=42, foot_y=36,
-    head_radius=3.6, torso_height=7.0, torso_width=8.4,
+    head_radius=3.05, torso_height=7.0, torso_width=8.4,
     thigh=4.2, shin=4.2, upper_arm=4.0, fore_arm=4.0,
     limb_width=2.6, shoulder_width=7.8,
     skin="rot", hair="arcane", cloth="arcane",
@@ -1057,7 +1190,7 @@ JET_SPEC = CharSpec(
     name="jet",
     cell_width=44, cell_height=40, foot_y=34,
     # 32 piksel siniri (CLAUDE.md 6). Ilk surum 34'tu ve testi asiyordu.
-    head_radius=3.3, torso_height=6.4, torso_width=5.8,
+    head_radius=3.2, torso_height=6.4, torso_width=5.8,
     thigh=4.6, shin=4.6, upper_arm=3.8, fore_arm=3.8,
     limb_width=2.4, shoulder_width=5.4,
     skin="skin_tan", hair="hair_dark", cloth="cloth_blue",
@@ -1303,3 +1436,4 @@ TIERS: dict[str, tuple[str, ...]] = {
     "muhafizlar": ("shieldbearer", "spearman", "archer", "commander"),
     "yanki": ("silent", "echoing", "splitter"),
 }
+ENEMY_NAMES = frozenset(name for tier in TIERS.values() for name in tier)

@@ -16,26 +16,60 @@ from __future__ import annotations
 import pygame
 
 from src.art import contact_shadow, palette, rimlight
-from src.entities.enemy import EnemyState
+from src.art.animator import DURATIONS
+from src.config import (ENEMY_WALK_THRESHOLD, HIT_FLASH_FRAMES, HIT_HANG_FRAMES,
+                        HIT_OFFSET_LIMIT, HIT_SLIDE_FRAMES)
+from src.entities.enemy import Enemy, EnemyState
 
 # Tell parlamasi nabiz atar - sabit renk "acik/kapali" gibi okunur,
 # nabiz "yaklasiyor" gibi okunur.
 TELL_PULSE_PERIOD = 6
 
 
-def draw_enemy(enemy, surface: pygame.Surface,
+def _enemy_pose(enemy: Enemy) -> tuple[str, int] | None:
+    """Hazırlıkta savuruşu gösterme. Özel saldırılar kendi pozunu korur."""
+    animator = enemy.animator
+    if "tell" not in animator.frames:
+        return None
+    if enemy.state is EnemyState.TELL:
+        count = len(animator.frames["tell"])
+        return "tell", min(count - 1, int(enemy.tell_progress * count))
+    # Bu üç muhafız Animator.update çağırmıyor. Yeniden çizim ve hitstop
+    # döngüyü ilerletmesin diye düşmanın kendi saatini kullan.
+    if animator.character in ("archer", "spearman", "commander"):
+        if enemy.state is EnemyState.ATTACK:
+            return "tell", len(animator.frames["tell"]) - 1
+        state = "run" if abs(enemy.body.vx) > ENEMY_WALK_THRESHOLD else "idle"
+        count = len(animator.frames[state])
+        return state, enemy.frames % DURATIONS[state] * count // DURATIONS[state]
+    return None
+
+
+def _impact_offset(enemy: Enemy, offset: tuple[int, int]) -> tuple[int, int]:
+    """Temasta iki kare sabitle, ardından gövdeyle aradaki farkı söndür."""
+    if not isinstance(enemy, Enemy) or getattr(enemy, "hanging", False):
+        return offset
+    # Hitstop sırasında aynı kare birçok kez çizilebilir. Konumu dünya
+    # uzayında tutmak kamera sarsıntısının da donmasını engeller.
+    if enemy.flash.frames_left == HIT_FLASH_FRAMES:
+        enemy._impact_origin = (enemy.frames, enemy.body.feet)
+    origin = getattr(enemy, "_impact_origin", None)
+    if origin is None:
+        return offset
+    frame, (x, y) = origin
+    age = enemy.frames - frame
+    if age >= HIT_HANG_FRAMES + HIT_SLIDE_FRAMES:
+        enemy._impact_origin = None
+        return offset
+    lag = (1.0 - max(0, age + 1 - HIT_HANG_FRAMES) / HIT_SLIDE_FRAMES) ** 3
+    dx = max(-HIT_OFFSET_LIMIT, min(HIT_OFFSET_LIMIT, enemy.body.center_x - x))
+    dy = max(-HIT_OFFSET_LIMIT, min(HIT_OFFSET_LIMIT, enemy.body.bottom - y))
+    return offset[0] + round(dx * lag), offset[1] + round(dy * lag)
+
+
+def draw_enemy(enemy: Enemy, surface: pygame.Surface,
                offset: tuple[int, int]) -> None:
-    ox, oy = offset
-    # Iz Surme'nin **bedeli**: Ardo gecmise bakarken yasayan dusmanlar
-    # soluyor (`src/systems/tracking.py`). Deger sahneden okunuyor,
-    # `draw()` zincirinden gecirilmiyor - yedi dusmanin da imzasini
-    # degistirmek gerekirdi ve `box_mode`/`silhouette_mode` zaten ayni
-    # yoldan (sahne/oyun uzerinden) okunuyor.
-    #
-    # Solma BAKAN'in ozelligi, bakilanin degil: dusmanin kendi durumuna
-    # yazilsaydi Rey de Ardo'nun bedelini oderdi.
-    fade = getattr(enemy.scene, "enemy_fade", 0.0)
-    rect = enemy.body.rect.move(-ox, -oy)
+    rect = enemy.body.rect.move(-offset[0], -offset[1])
 
     if enemy.scene.game.box_mode:
         _draw_box(enemy, surface, rect)
@@ -43,56 +77,73 @@ def draw_enemy(enemy, surface: pygame.Surface,
         enemy.draw_extra(surface, offset)
         return
 
-    animator = getattr(enemy, "animator", None)
-    if animator is None:
+    if getattr(enemy, "animator", None) is None:
         _draw_box(enemy, surface, rect)
         enemy.draw_extra(surface, offset)
         return
 
+    # Öldürücü hitstop boyunca fizik saati durur. Siluet yalnız ilk çizimde
+    # görünür, sonra sahnenin mevcut parçacıkları kalır.
+    killed = enemy.state is EnemyState.DEAD and enemy.flash.active
+    camera = offset
+    if killed:
+        # Aynı görüntü karesi iki defa istenirse ikisi de aynı olmalı.
+        frame = enemy.scene.game.real_frame
+        if getattr(enemy, "_kill_frame", frame) != frame:
+            enemy.last_render = None
+            return
+        enemy._kill_frame = frame
+    else:
+        offset = _impact_offset(enemy, offset)
+    _draw_sprite(enemy, surface, offset, camera, killed)
+    if not killed:
+        rect = enemy.body.rect.move(-offset[0], -offset[1])
+        _draw_tell_marker(enemy, surface, rect)
+        enemy.draw_extra(surface, offset)
+
+
+def _draw_sprite(enemy: Enemy, surface: pygame.Surface,
+                 offset: tuple[int, int], camera: tuple[int, int], killed: bool) -> None:
+    ox, oy = offset
+    # İz sürme ve sahte suret saydamlığı birlikte uygulanır.
+    opacity = ((1.0 - getattr(enemy.scene, "enemy_fade", 0.0))
+               * getattr(enemy, "render_alpha", 1.0))
     squash = _combined_squash(enemy)
-    colour, strength = _tint(enemy)
-    image = animator.render(
+    colour, strength = (palette.role("enemy_tell"), 1.0) if killed else _tint(enemy)
+    image = enemy.animator.render(
         enemy.facing,
-        flash=enemy.flash.active,
+        pose=_enemy_pose(enemy),
+        flash=enemy.flash.active and not killed,
         squash=squash,
-        silhouette_mode=enemy.scene.game.silhouette_mode,
+        silhouette_mode=enemy.scene.game.silhouette_mode and not killed,
         tint_colour=colour,
         tint_strength=strength,
-        # `render_alpha` dusmana ait (sahte suret yari saydam),
-        # `fade` sahneye ait (Iz Surme acikken yasayanlar soluyor).
-        # Ikisi CARPILIYOR: biri otekinin yerine gecmemeli.
-        alpha=max(0, min(255, int(255 * (1.0 - fade)
-                                  * getattr(enemy, "render_alpha", 1.0)))),
+        alpha=max(0, min(255, int(255 * opacity))),
         shadow=False,
     )
     if image is None:
-        _draw_box(enemy, surface, rect)
+        _draw_box(enemy, surface, enemy.body.rect.move(-ox, -oy))
         return
 
     foot = enemy.sprite_foot_y * squash[1]
     position = (int(enemy.body.center_x - image.get_width() * 0.5) - ox,
                 int(enemy.body.bottom - foot) - oy)
-    contact_shadow.draw(surface, enemy, offset,
-                        (1.0 - fade) * getattr(enemy, "render_alpha", 1.0))
+    contact_shadow.draw(surface, enemy, offset, opacity)
     surface.blit(image, position)
+    # Yanki gorusu konturu bu kareden cikariyor (ui/echo_view.py). Dunya
+    # koordinatinda: kamera ayni karede kaymis olabilir.
+    enemy.last_render = (image, (position[0] + camera[0], position[1] + camera[1]))
+    if killed:
+        return
     # Derinde golge kenarina ortamin rengi (`src/art/rimlight.py`).
     rimlight.draw(surface, image, position, getattr(enemy.scene, "rim_light", None),
                   foot_row=int(foot))
-
-    _draw_tell_marker(enemy, surface, rect)
-    # Dusmana ozel ekler - govdenin USTUNE.
-    #
-    # Bu cagri **yoktu** ve kimse fark etmemisti: Komutan'in sancagi,
-    # Okcu'nun yay gerilimi, Sessiz'in pusudaki gozleri, Yankilayan'in
-    # sahte isareti ve Zindanci'nin feneri - besi de yazilmis, besi de
-    # olu koddu. Uc tanesi yalnizca sus degildi, **tell'in kendisiydi**
-    # (`CLAUDE.md` 7: her saldiri 14 kare onceden okunabilir olmali),
-    # biri ise bir dusmanin butun mekanigi (sahte ipucu).
-    #
-    # Uc dalin ucunde de cagriliyor - kutu modu ve animatoru olmayan
-    # dusman dahil. Yalnizca "normal" dala koymak, hata ayiklama
-    # modunda tell'i gizlerdi.
-    enemy.draw_extra(surface, offset)
+    # Mesale/ates o yone bakan kenari yakar (G2).
+    lights = getattr(enemy.scene, "point_lights", None)
+    if callable(lights):
+        rimlight.draw_point(surface, image, position, lights(),
+                            (enemy.body.center_x, enemy.body.center_y),
+                            foot_row=int(foot))
 
 
 def _combined_squash(enemy) -> tuple[float, float]:

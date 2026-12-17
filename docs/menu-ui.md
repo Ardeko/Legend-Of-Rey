@@ -278,6 +278,22 @@ BÖLÜM 7 · 3sa 12dk
 
 Sonra **karakter seçimi** gelir (aşağıda).
 
+Karakter seçilince **"Nasıl görünmek istersin?"** gelir (17.12.2026,
+`src/ui/skin_select.py`). Bu ekranda karakterin tam görünüş setleri yan
+yana durur:
+- Seçili kart büyük, aydınlık ve canlıdır: kılıçla bekler, koşar, üç
+  vuruşu savurur.
+- Diğer kartlar küçük, kısık ve hareketsizdir.
+
+Gezinme, onay ve kayıt:
+- Sol/sağ ile seçilir. Kol ve fare de çalışır.
+- Onaylanınca kayıt kurulur ve prolog başlar.
+- Geri tuşu karakter seçimine döner; ne ayar ne kayıt değişir.
+- Tek görünüşü olan karakterde bu adım atlanır.
+
+Seçim, Ayarlar'daki **KARAKTER** sekmesinde yazılı durur. Orada da seçili
+satırın canlı önizlemesi görünür.
+
 ## Buton görsel dili
 
 - Seçili olmayan: soluk gri metin, ikon yok
@@ -352,6 +368,13 @@ Sekmeli, ama sekme sayısı az. Üç sekme:
 **Erişilebilirlik felsefesi:** Zorluk ön ayarları yerine oyun tek tek mekanikleri ayarlamana izin veriyor — "Kolay"ı seçmiyorsun, mücadelenin hangi parçalarını tutacağını seçiyorsun. LORE bunu takip ediyor: "Kolay/Normal/Zor" yok. Oyuncu neyi zor istediğini kendi seçiyor.
 
 **Utandırma yok:** Hiçbir ayar "Kolay Mod" diye etiketlenmez, hiçbir başarım kilitlenmez.
+
+## KARAKTER
+- **Rey'in görünüşü** (Yeni çizim / Klasik)
+- **Ardo'nun görünüşü** (Kürklü / Sakallı / Klasik)
+
+Yoldaş ve ara sahneler de bu görünüşle çizilir. Panel en fazla 11 satır
+taşıyor; görünüşler bu yüzden ayrı bir sekmede.
 
 ---
 

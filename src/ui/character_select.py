@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import pygame
 
-from src.art import palette
+from src.art import palette, skins
 from src.art import portrait as portrait_art
 from src.art.animator import Animator
 from src.config import (
@@ -131,6 +131,26 @@ CHARACTERS = (
 )
 
 
+def start_new_game(scenes, key: str) -> None:
+    """Secilen karakterle yeni kayit + prolog. Gorunus secimi de buradan baslatiyor."""
+    info = next(item for item in CHARACTERS if item.key == key)
+    data = SaveData(character=info.key,
+                    max_health=info.health, health=info.health)
+    write_save(data)
+
+    # **Prolog once.** Arda'nin istegi (29.08.2026): oyunun basinda
+    # Rey'i ve Yankisini anlatan bir kisa film. Karakter seciminden
+    # SONRA oynatiliyor cunku iki karakterin acilisi farkli - Rey'in
+    # laneti anlatiliyor, Ardo'nunki (Yankisi olmayan) baska bir sey
+    # (`src/scenes/prologue.py`).
+    #
+    # Prolog bitince kamera mor alevden **yukari** cikip koye varir.
+    # Menu gidecegin yer, oyun geldigin yer (docs/menu-ui.md 0.3).
+    from src.scenes.prologue import ArdoPrologue, ReyPrologue
+    prologue = ArdoPrologue if info.key == "ardo" else ReyPrologue
+    scenes.set_root(prologue, transition=False, character=info.key)
+
+
 class CharacterSelectScene(Scene):
     def on_enter(self, **kwargs: object) -> None:
         self.index = 0
@@ -182,22 +202,13 @@ class CharacterSelectScene(Scene):
     def _confirm(self) -> None:
         info = CHARACTERS[self.index]
         self.game.play_sound("ui_confirm")
-
-        data = SaveData(character=info.key,
-                        max_health=info.health, health=info.health)
-        write_save(data)
-
-        # **Prolog once.** Arda'nin istegi (29.08.2026): oyunun basinda
-        # Rey'i ve Yankisini anlatan bir kisa film. Karakter seciminden
-        # SONRA oynatiliyor cunku iki karakterin acilisi farkli - Rey'in
-        # laneti anlatiliyor, Ardo'nunki (Yankisi olmayan) baska bir sey
-        # (`src/scenes/prologue.py`).
-        #
-        # Prolog bitince kamera mor alevden **yukari** cikip koye varir.
-        # Menu gidecegin yer, oyun geldigin yer (docs/menu-ui.md 0.3).
-        from src.scenes.prologue import ArdoPrologue, ReyPrologue
-        prologue = ArdoPrologue if info.key == "ardo" else ReyPrologue
-        self.scenes.set_root(prologue, transition=False, character=info.key)
+        # Arda 17.12.2026: karakterden sonra "Nasil gorunmek istersin?"
+        # (`src/ui/skin_select.py`). Tek gorunusu olan karakter adimi atlar.
+        if len(skins.options(info.key)) > 1:
+            from src.ui.skin_select import SkinSelectScene
+            self.scenes.push(SkinSelectScene, character=info.key)
+            return
+        start_new_game(self.scenes, info.key)
 
     # --- Cizim --------------------------------------------------------------
     def draw(self, surface: pygame.Surface) -> None:

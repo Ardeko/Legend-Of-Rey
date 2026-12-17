@@ -103,7 +103,11 @@ def test_data_paths() -> None:
             parts = re.findall(r'"([^"]+)"', match.group(1))
             if not parts:
                 continue
-            found.setdefault(parts[0], str(path.relative_to(ROOT)))
+            # `assets` tek basina her zaman spec'te geciyor; 16.12.2026'da
+            # `assets/icons` ve `assets/sprites` bu yuzden gozden kacti.
+            # assets altindaki yolu ikinci parcasiyla ara.
+            key = "/".join(parts[:2]) if parts[0] == "assets" and len(parts) > 1 else parts[0]
+            found.setdefault(key, str(path.relative_to(ROOT)))
 
     # `parent / "lang"` gibi **kardes** klasorler de veri: modulun
     # yanindaki json PyInstaller'a otomatik girmiyor.

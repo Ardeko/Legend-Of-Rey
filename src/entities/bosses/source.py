@@ -306,7 +306,7 @@ class Source(Boss):
             spot = self.scene.free_spot_near(x, self.hover_base, self.body)
             mimic = Mimic(self.scene, spot[0], spot[1])
             mimic.aware = True
-            self.scene.enemies.append(mimic)
+            self.summon_minion(mimic)
             self.mimics.append(mimic)
             self.scene.particles.burst(spot[0], spot[1] - 20, 12,
                                        path="echo", speed=(0.4, 1.6))
@@ -329,7 +329,7 @@ class Source(Boss):
             spot = self.scene.free_spot_near(x, self.hover_base, self.body)
             child = Echoing(self.scene, spot[0], spot[1])
             child.aware = True
-            self.scene.enemies.append(child)
+            self.summon_minion(child)
             self.split_count += 1
             self.scene.particles.burst(spot[0], spot[1] - 10, 14,
                                        path="violet", speed=(0.6, 2.2))

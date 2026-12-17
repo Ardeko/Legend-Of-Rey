@@ -18,6 +18,7 @@ from src.combat.combo import (
 )
 from src.combat.hitbox import DamageResult, Hitbox, Team, melee_rect
 from src.config import (
+    CHAIN_LINK_KEEP_RATIO, KALACHEV_CLOAK_SIGHT_SCALE,
     LAND_FRAMES_HARD, LAND_FRAMES_SOFT, TURN_FRAMES,
     TURN_PIVOT_MIN_SPEED, HARD_LAND_AIR_FRAMES,
     APEX_GRAVITY_SCALE, APEX_SPEED_THRESHOLD, COYOTE_FRAMES, DODGE_SPEED,
@@ -174,8 +175,15 @@ class Player(Actor):
 
     @property
     def sight_scale(self) -> float:
-        """Dusmanin seni fark etme menzili carpani (`Enemy._update_awareness`)."""
-        return SKILL_QUIET_SIGHT_SCALE if self.knows(skilltree.TRACE_QUIET) else 1.0
+        """Dusmanin seni fark etme menzili carpani (`Enemy._update_awareness`).
+
+        Sessiz Adim (agac) ve Kalachev'in Pelerini (tilsim) carpilarak
+        birlesiyor - tilsimlarin genel kurali (`charms.damage_scale`).
+        """
+        scale = SKILL_QUIET_SIGHT_SCALE if self.knows(skilltree.TRACE_QUIET) else 1.0
+        if charms.has(self, charms.KALACHEV_CLOAK):
+            scale *= KALACHEV_CLOAK_SIGHT_SCALE
+        return scale
 
     @property
     def state_name(self) -> str:
@@ -396,6 +404,8 @@ class Player(Actor):
         if charm in self.charms:
             return False
         self.charms.add(charm)
+        if charm == charms.CHAIN_LINK:
+            self.combo.keep_ratio = CHAIN_LINK_KEEP_RATIO
         return True
 
     def grant(self, ability: str) -> bool:
@@ -459,6 +469,8 @@ class Player(Actor):
         if inp.buffered(Action.ATTACK):
             inp.consume(Action.ATTACK)
             self._request_attack()
+        elif inp.held(Action.ATTACK) and self._auto_combo():
+            self._carry_chain()
 
     def _can_jump(self) -> bool:
         return (self.coyote_frames > 0 and not self.chain.busy
@@ -545,6 +557,32 @@ class Player(Actor):
         self.scene.on_dodge_trail(self)
 
     # --- Saldiri ------------------------------------------------------------
+    def _auto_combo(self) -> bool:
+        """Ayarlar > Oynanis > Otomatik combo (`docs/derinlestirme.md` 7.2)."""
+        settings = getattr(getattr(self.scene, "game", None), "settings", None)
+        if settings is None:
+            return False
+        return bool(settings.get("auto_combo", False))
+
+    def _carry_chain(self) -> None:
+        """Otomatik combo: tus **basili** kaldikca zincir suruyor.
+
+        Ayar menude vardi ama okunmuyordu (Faz 1 #12). Tek tusla zincir:
+        oyuncunun yerine zamanlamayi tutturuyor, baska hicbir sey degil.
+        Pencere, hitstop, kare butcesi AYNI - kuyruk yalniz kuralin
+        izin verdigi fazda (`ChainState.request_next`) aliniyor.
+
+        * Vurus surerken: bir sonraki kuyrukta (elle tam zamanlama gibi).
+        * Kill cancel sonrasi zincir bosta ama pencere acik: devam.
+        * Bitiriciden sonra zincir **durur**; yeni zincir yeni basis
+          ister. Yoksa tusu tutan oyuncu durmadan savururdu ve kacinma
+          karari kaybolurdu.
+        """
+        if self.chain.busy:
+            self.chain.request_next()
+        elif self.chain.next_index() > 0:
+            self._request_attack()
+
     def _request_attack(self) -> None:
         if self.chain.busy:
             self.chain.request_next()
@@ -789,6 +827,11 @@ class Player(Actor):
             guard = skilltree.defence_scale(self.skills, self)
             if guard != 1.0:
                 box.damage = max(1, round(box.damage * guard))
+        # "Alinan hasar" ayari (CLAUDE.md 10, %50/75/100/150). Ayarlar
+        # menusunde vardi ama hicbir yer okumuyordu (11.12.2026).
+        scale = float(self.scene.game.settings.get("damage_taken", 1.0))
+        if scale != 1.0:
+            box.damage = max(1, round(box.damage * scale))
         # 2. Son sans (CLAUDE.md 8) - butun indirimlerden SONRA: olup
         #    olmedigine son hasar karar veriyor.
         self._spare_last_chance(box)
@@ -811,6 +854,8 @@ class Player(Actor):
                 self.hurt_frames = HURT_ANIMATION_FRAMES
             self.combo.reset()
             self._fill_rally(result.amount)
+            # Hasar nabzi (V6) darbenin geldigi kenari buradan okuyor.
+            self.last_hurt_direction = direction
             self.scene.on_player_hurt(self, result)
         return result
 

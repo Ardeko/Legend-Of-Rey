@@ -38,6 +38,7 @@ import math
 
 import pygame
 
+from src.systems import secrets as secret_ledger
 from src.art import palette
 from src.config import TILE_SIZE
 from src.core.input import Action
@@ -77,6 +78,8 @@ class Chapter09Scene(PlayScene):
     chapter_name_key = "chapter.bell_tower"
     postfx_grade = "deep"   # derinlik kademesi (src/art/postfx.py)
     ambience_preset = "dust"
+    # Firlatma ogretildi = guven sahnesi oynadi. Olum onu silmesin.
+    carried_flag_keys = ("boost",)
 
     def setup(self) -> None:
         self.tilemap = TileMap(LEVEL.terrain_rows)
@@ -198,7 +201,16 @@ class Chapter09Scene(PlayScene):
     def _teach_boost(self) -> None:
         self.taught = True
         self.boost.unlocked = True
-        if not self.trust_played:
+        # Bayrak bolum SONUNDA yaziliyordu: ogretildikten sonra olen
+        # oyuncu guven ara sahnesini her denemede yeniden izliyordu
+        # (16.12.2026). Simdi ogretildigi an - `carried_flag_keys` onu
+        # olumden, duraklat > DEVAM ET de kayittan geri getiriyor.
+        # B9 oda kaydi tutmuyor: `restart` bolumun basina donuyor ve
+        # `after_restart` hic cagrilmiyor. Kontrol bu yuzden burada.
+        seen = self.save_data is not None and self.save_data.flags.get("boost")
+        if self.save_data is not None:
+            self.save_data.flags["boost"] = True
+        if not self.trust_played and not seen:
             self.trust_played = True
             from src.scenes.chapter09_cinematics import TrustCinematic
             self.scenes.push(TrustCinematic, character=self.character)
@@ -386,7 +398,7 @@ class Chapter09Scene(PlayScene):
             if not chest.rect.colliderect(self.player.body.rect):
                 continue
             chest.open()
-            self.earned_gold += chest.gold
+            self.award_gold(chest.gold)
             self.secret_found = True
             self.pickup_juice(gold=True)
 
@@ -418,8 +430,7 @@ class Chapter09Scene(PlayScene):
         if data is not None:
             data.chapter = 9
             data.chapter_name = "chapter.bell_tower"
-            data.playtime_frames += self.frames
-            data.secrets_found += result.secrets_found
+            secret_ledger.record(data, 9, result.secrets_found)
             data.flags["boost"] = True
         # Bolum 10'a baglaniyor.
         character = self.character
@@ -450,7 +461,8 @@ class Chapter09Scene(PlayScene):
 
     # --- Cizim --------------------------------------------------------------
     def draw_background(self, surface: pygame.Surface, offset) -> None:
-        cave_backdrop.draw(surface, offset, self.game.frame, self.depth)
+        cave_backdrop.draw(surface, offset, self.game.frame, self.depth,
+                           chapter=9)
 
     def draw_foreground(self, surface: pygame.Surface, offset) -> None:
         self._draw_fresco(surface, offset)

@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import pygame
 
+from src.systems import secrets as secret_ledger
 from src.art import palette
 from src.config import INTERNAL_WIDTH, TILE_SIZE
 from src.core.juice import ImpactWeight
@@ -89,6 +90,10 @@ class Chapter02Scene(PlayScene):
     postfx_grade = "descent"   # src/art/postfx.py
     ambience_preset = "dust"
     dark_ambient = True    # docs/korku.md 5.1 - yalniz ve karanlikta
+
+    def extra_point_lights(self) -> list[tuple[float, float, float, str]]:
+        """Duvar mesaleleri karakterin o yana bakan kenarini yakar (G2)."""
+        return self.torch_lights(TORCHES)
 
     def setup(self) -> None:
         self.tilemap = TileMap(LEVEL.terrain_rows)
@@ -302,9 +307,7 @@ class Chapter02Scene(PlayScene):
     def _open_chest(self, chest: Chest) -> None:
         if not chest.open():
             return
-        self.earned_gold += chest.gold
-        if self.save_data is not None:
-            self.save_data.gold += chest.gold
+        self.award_gold(chest.gold)
         self.particles.burst(chest.x, chest.feet_y - 8, 14, path="spark",
                              speed=(0.5, 2.0), life=(18, 34))
         self.juice.explosion(chest.x, chest.feet_y - 6, ImpactWeight.NORMAL)
@@ -397,10 +400,11 @@ class Chapter02Scene(PlayScene):
         self.arena_sealed = False
         for row in ARENA_DOOR_ROWS:
             self.tilemap.set_tile(ARENA_DOOR_COLUMN, row, EMPTY)
-        self.earned_gold += BOSS_GOLD
-        if self.save_data is not None:
-            self.save_data.gold += BOSS_GOLD
-        self.show_toast(t("chapter02.boss_gold", count=BOSS_GOLD), frames=180)
+        # Odul yalnizca ZAFERDE (16.12.2026'ya kadar arenada olen oyuncu
+        # da boss altinini aliyordu - olum yolu `defeated=False`).
+        if defeated and self.award_gold_once("boss", BOSS_GOLD):
+            self.show_toast(t("chapter02.boss_gold", count=BOSS_GOLD),
+                            frames=180)
         self._drop_key()
 
     def _update_weapon_choice(self) -> None:
@@ -484,12 +488,7 @@ class Chapter02Scene(PlayScene):
         if data is not None:
             data.chapter = 2
             data.chapter_name = "chapter.first_descent"
-            data.playtime_frames += self.frames
-            data.best_combo = max(data.best_combo, self.player.combo.best)
-            data.secrets_found += result.secrets_found
-            data.secrets_total += SECRETS_TOTAL
-            if "chapter.first_descent" not in data.chapters_cleared:
-                data.chapters_cleared.append("chapter.first_descent")
+            secret_ledger.record(data, 2, result.secrets_found)
 
         # Bolum 3 artik var - ozet ekrani kapaninca dogrudan ona gecilir.
         # (Onceden buraya `on_continue=None` verilip ana menuye donuluyordu;
@@ -545,7 +544,8 @@ class Chapter02Scene(PlayScene):
 
     # --- Cizim --------------------------------------------------------------
     def draw_background(self, surface: pygame.Surface, offset) -> None:
-        cave_backdrop.draw(surface, offset, self.game.frame, self.depth)
+        cave_backdrop.draw(surface, offset, self.game.frame, self.depth,
+                           chapter=2)
 
     def draw_foreground(self, surface: pygame.Surface, offset) -> None:
         cave_backdrop.draw_torches(surface, offset, TORCHES, self.game.frame)

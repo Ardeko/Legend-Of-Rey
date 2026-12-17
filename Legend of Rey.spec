@@ -63,6 +63,13 @@ from pathlib import Path as _Path
 _PORTRAITS = [(str(f).replace("\\", "/"), 'assets/portraits')
               for f in sorted(_Path('assets/portraits').glob('*.png'))]
 
+# Sinematik panelleri (`staging.PANEL_DIR`) henuz uretilmedi - klasor yok.
+# Duz bir ('assets/panels', ...) satiri PyInstaller'i "kaynak yok" diye
+# durdururdu; glob bos liste veriyor, panel kondugu gun kendiliginden
+# pakete giriyor (16.12.2026, `tests/test_build.py` sikilastirilinca bulundu).
+_PANELS = [(str(f).replace("\\", "/"), 'assets/panels')
+           for f in sorted(_Path('assets/panels').glob('*.png'))]
+
 DATAS = [
     # Palet - `src/art/palette.py` acilista okuyor. Olmazsa oyun baslamaz.
     ('tools/palette.json', 'tools'),
@@ -71,7 +78,18 @@ DATAS = [
     # Muzik (53 MB) ve logo.
     ('assets/audio', 'assets/audio'),
     ('assets/logo', 'assets/logo'),
-] + _PORTRAITS
+    # Bolum kimlik fonlari (B11/B14/B16, `cave_backdrop.BIOME_PLATES`).
+    # Yoksa oyun sessizce eski prosedurel fona doner - yani eksikligi
+    # paketlenmis oyunda kimse fark etmezdi. Ham AI kaynaklari
+    # `assets/source/backdrops/`ta, pakete girmiyor.
+    ('assets/backdrops', 'assets/backdrops'),
+    # Esya ikonlari (16 + `large/` 32) ve AI sprite seritleri (16.12.2026).
+    # Ikisi de yoksa sessizce eski cizime doner: dukkan 9x9 ikonlara,
+    # Kaynak/Cagiran prosedurel govdeye. Yani paketlenmis oyunda eksikligi
+    # kimse fark etmezdi - yukaridaki fonlarla ayni tuzak.
+    ('assets/icons', 'assets/icons'),
+    ('assets/sprites', 'assets/sprites'),
+] + _PORTRAITS + _PANELS
 
 a = Analysis(
     ['main.py'],
@@ -79,6 +97,9 @@ a = Analysis(
     binaries=[],
     datas=DATAS,
     hiddenimports=[
+        # glcontext.default_backend() Windows'ta _wgl() üzerinden seçer.
+        'moderngl',
+        'glcontext.wgl',
         # Bolumler ve sahneler `importlib` ile **ada gore** yukleniyor
         # (`main.py` SCENES, `chapter*.py` ENEMY_CLASSES). PyInstaller
         # statik analizle bunlari goremiyor - tek tek bildirilmezse

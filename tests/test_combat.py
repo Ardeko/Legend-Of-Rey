@@ -503,13 +503,30 @@ def main() -> int:
         _fn, _n, _loop = ANIMATIONS[_st]
         check(not _loop, f"{_st} DONGUSEL DEGIL - bir kez oynar", str(_loop))
 
-    check(sway_levels("rey_armed") == len(SWAY_BIASES),
-          "oyuncunun sallanma varyantlari var", str(sway_levels("rey_armed")))
+    # AI seridi olan oyuncu kumasi karenin icinde tasiyor (`sprite_override`,
+    # `CLAUDE.md` §6): sallanma varyanti uretmek ayni AI karelerine donerdi.
+    # Yay mekanigi prosedurel kumasli karakterde (Kalachev) sinaniyor.
+    # 17.12.2026'dan beri Kalachev'in de AI seridi var: sallanan prosedurel
+    # karakter kalmadi, ama seridi silinen karakter yine buraya dusuyor -
+    # mekanik seritsiz Kalachev'de (has_strips yamali) sinaniyor.
+    from unittest.mock import patch as _patch
+    from src.art import sprite_override
+    _expected = 1 if sprite_override.has_strips("rey_armed") else len(SWAY_BIASES)
+    check(sway_levels("rey_armed") == _expected,
+          "oyuncunun sallanma varyantlari (AI seridi varsa tek)",
+          f"{sway_levels('rey_armed')} == {_expected}")
+    _has_strips = sprite_override.has_strips
+    _stripless = _patch.object(sprite_override, "has_strips",
+                               lambda name: name != "kalachev" and _has_strips(name))
+    _stripless.start()
+    check(sway_levels("kalachev") == len(SWAY_BIASES),
+          "prosedurel kumasli karakterin sallanma varyantlari var",
+          str(sway_levels("kalachev")))
     check(sway_levels("shambler") == 1,
           "kumasi olmayan dusman varyant uretmiyor (bos maliyet yok)")
 
     # Yay GECIKMELI olmali: hedefe aninda ulasirsa ikincil hareket yoktur.
-    _anim = Animator("rey_armed")
+    _anim = Animator("kalachev")
     _anim.update_sway(1.0)
     check(_anim.sway_index == SWAY_NEUTRAL,
           "sallanma tek karede hedefe ATLAMIYOR (gecikme var)",
@@ -527,6 +544,7 @@ def main() -> int:
             _overshot = True
     check(_overshot,
           "ani duruşta kumas ONE savruluyor (yay asiyor)")
+    _stripless.stop()
 
     print("\n=== SONUC ===")
     if failures:

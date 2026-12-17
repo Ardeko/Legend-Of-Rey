@@ -213,6 +213,10 @@ class SaveData:
         space, _, leaf = str(data.chapter_name).partition(".")
         if space == "chapter" and leaf in LEGACY_CHAPTER_LEAVES:
             data.chapter_name = f"{space}.{LEGACY_CHAPTER_LEAVES[leaf]}"
+        # Gizli sayaci bolum basina tutuluyor; eski birikmis sayac burada
+        # tutarli hale geliyor (systems/secrets.py, 11.12.2026).
+        from src.systems import secrets as secret_ledger
+        secret_ledger.normalise(data)
         return data
 
 

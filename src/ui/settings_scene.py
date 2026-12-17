@@ -26,8 +26,9 @@ from __future__ import annotations
 
 import pygame
 
-from src.art import palette
-from src.config import INTERNAL_HEIGHT, INTERNAL_WIDTH
+from src.art import palette, skins
+from src.config import (INTERNAL_HEIGHT, INTERNAL_WIDTH, SKIN_FEET_INSET,
+                        SKIN_SELECTED_SCALE)
 from src.core.input import Action
 from src.core.scene import Scene
 from src.systems import bindings as binds
@@ -54,7 +55,11 @@ ROW_START_Y = 30           # Sekme seridinin altinda birakilan bosluk
 # cikarinca `tests/test_settings.py` kirildi - dogru yakaladi, bir
 # satir gorunmez kalacakti. 8 sutun basina bir satir daha aliyor
 # (16 yuva) ve panelin 10 satirlik kapasitesinin altinda kaliyor.
-CONTROL_ROWS = 8
+#
+# 16.12.2026: FIRLAT da listeye girdi (eskiden R'ye cakiliydi ve kolda
+# hic dugmesi yoktu) - 17 satir. 9 sutun basina (18 yuva), yine 10'un
+# altinda.
+CONTROL_ROWS = 9
 CONTROL_COLUMN_WIDTH = (PANEL_WIDTH - 16) // 2
 # Yakalama sirasinda "bir tusa bas" kutusu.
 CAPTURE_BOX = (200, 54)
@@ -77,6 +82,9 @@ class SettingsScene(Scene):
         self.capturing: Binding | None = None
         self.capture_error = ""
         self.error_frames = 0
+        # Karakter sekmesi: secili gorunusun canli onizlemesi (adi tek
+        # basina "Sakalli" neye benzedigini soylemiyor).
+        self._skin_previews: dict = {}
 
     # --- Sorgular -----------------------------------------------------------
     @property
@@ -105,8 +113,25 @@ class SettingsScene(Scene):
             y = rect.y + ROW_START_Y + row * ROW_HEIGHT
             return pygame.Rect(x, y - 2, CONTROL_COLUMN_WIDTH - 4,
                                ROW_HEIGHT - 2)
-        y = rect.y + ROW_START_Y + index * ROW_HEIGHT
-        return pygame.Rect(rect.x + 4, y - 2, rect.width - 8, ROW_HEIGHT - 2)
+        height = self._row_height()
+        y = rect.y + ROW_START_Y + index * height
+        # Görüntü sekmesindeki 11 satırda da harfler çerçeveye değmesin.
+        box_height = max(GLYPH_HEIGHT + 2, height - 2)
+        return pygame.Rect(rect.x + 4, y - 2, rect.width - 8, box_height)
+
+    def _row_height(self) -> int:
+        """Tek sutunlu sekmede satir araligi - liste nota carpmasin.
+
+        Oynanis sekmesi 11.12.2026'da onuncu satiri aldi (Yanki tusu:
+        basili tut / ac-kapa) ve son satir alttaki aciklama notunun
+        ustune biniyordu. Aralik, satirlar notun ustunde bitecek kadar
+        daraliyor; dokuz satira kadar eskisiyle ayni.
+        """
+        rect = self._panel_rect()
+        list_top = rect.y + ROW_START_Y - 2
+        note_top = rect.bottom - GLYPH_HEIGHT - 6 - 2
+        fit = (note_top - list_top) // max(1, len(self.entries))
+        return max(GLYPH_HEIGHT + 3, min(ROW_HEIGHT, fit))
 
     # --- Girdi --------------------------------------------------------------
     def handle_event(self, event: pygame.event.Event) -> None:
@@ -160,6 +185,9 @@ class SettingsScene(Scene):
 
     def update(self) -> None:
         self.error_frames = max(0, self.error_frames - 1)
+        preview = self._skin_preview()
+        if preview is not None:
+            preview.update()
         if self.capturing is not None:
             # Yakalarken gezinme YOK: yon tuslari da atanabilir olmali.
             return
@@ -322,6 +350,7 @@ class SettingsScene(Scene):
         self.tabs.labels = [t(key) for key, _ in TABS]
         self._draw_tab_strip(surface, rect)
         self._draw_rows(surface, rect)
+        self._draw_skin_preview(surface, rect)
         self._draw_note(surface, rect)
         self._draw_error(surface, rect)
 
@@ -335,6 +364,38 @@ class SettingsScene(Scene):
                   color=palette.role("ui_text_dim"), align="center")
         # Yakalama kutusu EN USTTE: modal oldugu goruntuden de anlasilmali.
         self._draw_capture_box(surface)
+
+    def _skin_preview(self):
+        """Secili satir bir gorunus satiriysa onun canli vitrini, degilse None."""
+        key = getattr(self.current, "key", "")
+        character = next((c for c, setting in skins.SETTING_KEYS.items()
+                          if setting == key), None)
+        if character is None:
+            return None
+        skin = skins.find(character, self.settings.get(key, skins.DEFAULT))
+        cache_key = (character, skin.key)
+        if cache_key not in self._skin_previews:
+            from src.ui.skin_select import SkinPreview, preview_sprite
+            self._skin_previews[cache_key] = SkinPreview(preview_sprite(character), skin)
+        return self._skin_previews[cache_key]
+
+    def _draw_skin_preview(self, surface: pygame.Surface,
+                           panel_rect: pygame.Rect) -> None:
+        """Satirlarin altindaki bos alana, notun ustune; 3x, kilicla."""
+        preview = self._skin_preview()
+        if preview is None:
+            return
+        top = self._row_rect(len(self.entries) - 1).bottom
+        feet = panel_rect.bottom - GLYPH_HEIGHT - 6 - SKIN_FEET_INSET
+        image = preview.image(still=False)
+        big = pygame.transform.scale(image, (image.get_width() * SKIN_SELECTED_SCALE,
+                                             image.get_height() * SKIN_SELECTED_SCALE))
+        clip = surface.get_clip()
+        surface.set_clip(pygame.Rect(panel_rect.x, top, panel_rect.width,
+                                     feet - top + SKIN_FEET_INSET))
+        surface.blit(big, (panel_rect.centerx - big.get_width() // 2,
+                           feet - preview.foot_y * SKIN_SELECTED_SCALE))
+        surface.set_clip(clip)
 
     def _draw_error(self, surface: pygame.Surface,
                     panel_rect: pygame.Rect) -> None:
@@ -370,7 +431,7 @@ class SettingsScene(Scene):
             # ama tus sekmesi iki sutunlu ve orada butun satirlar ust uste
             # binerdi - fare vurusu ise dogru yerde olurdu.
             row_rect = self._row_rect(index)
-            y = row_rect.y + 2
+            y = row_rect.y + (row_rect.height - GLYPH_HEIGHT) // 2
 
             if selected:
                 surface.fill(palette.color("ink_soft"), row_rect)
@@ -466,6 +527,9 @@ class SettingsScene(Scene):
     def _draw_note(self, surface: pygame.Surface,
                    panel_rect: pygame.Rect) -> None:
         note = getattr(self.current, "note", "")
+        if (getattr(self.current, "key", "") in ("gpu", "gpu_bloom", "crt")
+                and self.settings.get("gpu") and self.game.gpu is None):
+            note = t("settings.gpu_fallback")
         if not note:
             return
         text.draw(surface, note, panel_rect.centerx,

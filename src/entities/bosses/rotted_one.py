@@ -226,7 +226,7 @@ class RottedOne(Boss):
         for index in range(ROTTED_SPAWN_COUNT):
             side = -1 if index % 2 == 0 else 1
             x = self.body.center_x + side * TILE_SIZE * 2
-            self.scene.enemies.append(Bloated(self.scene, x, self.body.bottom))
+            self.summon_minion(Bloated(self.scene, x, self.body.bottom))
             self.spawned += 1
         self._notify("rotted_spawn")
 

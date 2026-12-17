@@ -42,12 +42,13 @@ Zamanlama - toplam 260 kare (~4.3 sn):
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 
 import pygame
 
 from src.art import palette
-from src.config import INTERNAL_HEIGHT, INTERNAL_WIDTH
-from src.ui import text
+from src.config import INTERNAL_HEIGHT
+from src.ui import keycap, text, ui_scale
 from src.ui.dialogue import _wrap
 from src.ui.font_data import GLYPH_HEIGHT, GLYPH_WIDTH, TRACKING
 from src.ui.i18n import t
@@ -72,6 +73,9 @@ TITLES: dict[str, str] = {
     "hint.weapon_spear": "hint.weapon_spear_title",
     "hint.weapon_sickle": "hint.weapon_sickle_title",
     "hint.sneak": "hint.sneak_title",
+    "hint.foresight": "hint.foresight_title",
+    "hint.echo_moment": "hint.echo_moment_title",
+    "hint.shadow": "hint.shadow_title",
 }
 
 
@@ -90,8 +94,11 @@ HOLD_UNTIL = 200
 TOTAL = 260
 
 WIDTH = 188
-HEIGHT = 70
+HEIGHT = 70           # En az; govde uzunsa kart asagi uzuyor
 CENTER_Y = INTERNAL_HEIGHT // 2 - 30
+# Buyuk arayuzde kart 2x ve ekranin USTUNE yaslaniyor: ortada 376 piksel
+# genis bir kart oyuncunun durdugu yeri kapatirdi.
+LARGE_TOP = 4
 
 # Tus kapagi - ikonun sagindaki kucuk cerceve.
 CAP_HEIGHT = 13
@@ -100,8 +107,16 @@ CAP_PADDING = 4
 # Govde metni bu genislikte sariliyor. Kart 188 piksel, ikon 46 yiyor,
 # sag kenarda 8 piksel pay: (188-46-8) / karakter genisligi.
 BODY_COLUMNS = (WIDTH - 46 - 8) // (GLYPH_WIDTH + TRACKING)
-BODY_LINES = 2
+# **Govde kirpilmiyor** (Faz 1 #14). Ilk surum iki satirdan sonrasini
+# atiyordu; tus etiketi iki tus tasidiginda ("Shift / Ctrl") on bir
+# govde (TR 5, EN 6) ucuncu satira tasiyor ve son kelime kayboluyordu:
+# "...sesini gonder - cani" ve "cal" yok. Kart artik satir sayisina gore
+# uzuyor; bu sinir yalnizca bozuk bir metne karsi emniyet.
+BODY_LINES = 5
 LINE_STEP = GLYPH_HEIGHT + 2
+BODY_TOP = 21
+# Govdenin altinda: 2 px bosluk + tus kapagi + 8 px alt pay.
+CARD_FOOT = 2 + CAP_HEIGHT + 8
 
 
 def _ease_out(value: float) -> float:
@@ -114,19 +129,37 @@ class MechanicCard:
 
     `icon` asagidaki cizicilerden birinin adi; bilinmeyen ad sessizce
     genel bir isaret ciziyor - bir ikon eksikligi oyunu durdurmamali.
+
+    `key_label` bir dize ya da **her karede** cagrilan bir fonksiyon.
+    Fonksiyon verilirse kart oyuncunun o an kullandigi cihazin tusunu
+    gosteriyor: kart acikken kola gecen oyuncu kol dugmesini goruyor
+    (Faz 1 #14 - kart hep klavye etiketi gosteriyordu).
     """
 
     __slots__ = ("title_key", "body_key", "icon", "key_label", "frames",
                  "active")
 
     def __init__(self, title_key: str, body_key: str, icon: str,
-                 key_label: str) -> None:
+                 key_label: str | Callable[[], str]) -> None:
         self.title_key = title_key
         self.body_key = body_key
         self.icon = icon
         self.key_label = key_label
         self.frames = 0
         self.active = True
+
+    @property
+    def label(self) -> str:
+        source = self.key_label
+        return (source() if callable(source) else source) or "?"
+
+    def body_rows(self) -> list[str]:
+        """Govde, karta sarilmis - `key` yer tutucusu dolu."""
+        body = t(self.body_key, key=self.label)
+        return _wrap(body, BODY_COLUMNS)[:BODY_LINES]
+
+    def height_for(self, rows: int) -> int:
+        return max(HEIGHT, BODY_TOP + rows * LINE_STEP + CARD_FOOT)
 
     @property
     def done(self) -> bool:
@@ -148,26 +181,31 @@ class MechanicCard:
                        / (TOTAL - HOLD_UNTIL))
         return 1.0
 
-    def draw(self, surface: pygame.Surface) -> None:
+    def draw(self, surface: pygame.Surface, scale: int = 1) -> None:
+        """`scale`: arayuz boyutu (`ui_scale`) - 2'de kart 2x ve ustte."""
         if not self.active:
             return
         alpha = self._alpha()
         if alpha <= 0.01:
             return
 
+        rows = self.body_rows()
+        height = self.height_for(len(rows))
+        card = pygame.Surface((WIDTH, height), pygame.SRCALPHA)
+        panel(card, pygame.Rect(0, 0, WIDTH, height))
+        self._draw_icon(card)
+        self._draw_text(card, rows)
+        card = ui_scale.enlarge(card, scale)
+        card.set_alpha(int(255 * alpha))
+
         # Asagidan suzulerek gelir - `ChapterCard` ile ayni hareket.
         rise = int(round((1.0 - _ease_out(self.frames / CARD_IN)) * 10))
-        rect = pygame.Rect(INTERNAL_WIDTH // 2 - WIDTH // 2,
-                           CENTER_Y + rise, WIDTH, HEIGHT)
+        top = CENTER_Y if scale <= 1 else LARGE_TOP
+        surface.blit(card, (surface.get_width() // 2 - card.get_width() // 2,
+                            top + rise * scale))
 
-        card = pygame.Surface(rect.size, pygame.SRCALPHA)
-        panel(card, pygame.Rect(0, 0, WIDTH, HEIGHT))
-        self._draw_icon(card)
-        self._draw_text(card)
-        card.set_alpha(int(255 * alpha))
-        surface.blit(card, rect.topleft)
-
-    def _draw_text(self, card: pygame.Surface) -> None:
+    def _draw_text(self, card: pygame.Surface,
+                   rows: list[str] | None = None) -> None:
         left = 46
         text.draw(card, t(self.title_key), left, 8,
                   color=palette.color("violet_bright"), outline=True)
@@ -179,9 +217,8 @@ class MechanicCard:
         # **`key` yer tutucusu da doldurulmali** - onceki surum
         # `t(body_key)` diyordu ve ekranda ham "{key}" yaziyordu; font
         # `{` karakterini bile tanimiyor (konsola uyari dusuyordu).
-        body = t(self.body_key, key=self.key_label)
-        y = 21
-        for row in _wrap(body, BODY_COLUMNS)[:BODY_LINES]:
+        y = BODY_TOP
+        for row in (self.body_rows() if rows is None else rows):
             text.draw(card, row, left, y, color=palette.role("ui_text_dim"))
             y += LINE_STEP
         self._draw_keycap(card, left, y + 2)
@@ -192,7 +229,10 @@ class MechanicCard:
         Sabit "G" yazsaydik tusu degistiren oyuncuya yalan soylerdik;
         `hint_once` ile ayni gerekce (`src/scenes/play.py`).
         """
-        label = self.key_label or "?"
+        label = self.label
+        if keycap.is_face(label):
+            keycap.draw_face(card, label, x, y, CAP_HEIGHT)
+            return
         width = text.text_width(label) + CAP_PADDING * 2
         cap = pygame.Rect(x, y, width, CAP_HEIGHT)
         card.fill(palette.role("ui_border"), cap)
@@ -208,7 +248,7 @@ class MechanicCard:
         """
         progress = max(0.0, min(1.0, (self.frames - CARD_IN)
                                 / max(1, ICON_IN - CARD_IN)))
-        cx, cy = 25, HEIGHT // 2
+        cx, cy = 25, card.get_height() // 2
         drawer = {
             "resonance": _icon_resonance,
             "boost": _icon_boost,
@@ -218,6 +258,9 @@ class MechanicCard:
             "throw": _icon_throw,
             "weapon": _icon_weapon,
             "sneak": _icon_sneak,
+            "foresight": _icon_foresight,
+            "moment": _icon_moment,
+            "shadow": _icon_shadow,
         }.get(self.icon, _icon_generic)
         drawer(card, cx, cy, progress, self.frames)
 
@@ -236,6 +279,57 @@ def _icon_resonance(card, cx: int, cy: int, progress: float,
         radius = int(4 + phase * 12)
         tone = "violet_bright" if index == 0 else "violet"
         pygame.draw.circle(card, palette.color(tone), (cx, cy), radius, 1)
+
+
+def _icon_foresight(card, cx: int, cy: int, progress: float,
+                    frame: int) -> None:
+    """Bir govde ve onunde DOLAN bir serit - "vurus buraya inecek"."""
+    body = palette.color("stone_light")
+    card.fill(body, (cx - 9, cy - 6, 4, 4))           # bas
+    card.fill(body, (cx - 10, cy - 2, 6, 8))          # govde
+    zone = pygame.Rect(cx - 3, cy - 1, 14, 5)
+    pygame.draw.rect(card, palette.color("violet"), zone, 1)
+    cycle = (frame % 60) / 60.0
+    filled = int(zone.width * min(1.0, cycle * 1.2) * progress)
+    if filled > 0:
+        card.fill(palette.color("violet_bright"),
+                  (zone.x, zone.y, filled, zone.height))
+
+
+def _icon_moment(card, cx: int, cy: int, progress: float,
+                 frame: int) -> None:
+    """Kacinan bir iz ve etrafinda acilan halka - zaman yavaslar."""
+    trail = palette.color("violet")
+    for step in range(3):
+        card.fill(trail, (cx - 8 + step * 3, cy - 2, 2, 6))
+    card.fill(palette.color("bone"), (cx + 1, cy - 4, 3, 9))
+    phase = (frame % 48) / 48.0
+    radius = int(4 + 10 * phase * progress)
+    pygame.draw.circle(card, palette.color("violet_bright"), (cx + 2, cy),
+                       max(2, radius), 1)
+
+
+def _icon_shadow(card, cx: int, cy: int, progress: float,
+                 frame: int) -> None:
+    """Tavandan inen isik serit + iceride mor bir siluet + ustte gunes.
+
+    Dunyadaki isaretle AYNI dil: dolu gunes "isikta - vur". Kart ile
+    basin ustundeki isaret ayni seyi soyluyor, oyuncu esini kuruyor.
+    """
+    beam = palette.color("stone")
+    height = int(22 * progress)
+    for dx in (-3, -2, 2, 3):
+        card.fill(beam, (cx + dx, cy - 11, 1, height))
+    card.fill(palette.color("bone"), (cx - 1, cy - 11, 2, height))
+    figure = palette.color("violet")
+    card.fill(figure, (cx - 3, cy - 2, 6, 9))        # govde
+    card.fill(figure, (cx - 2, cy - 5, 4, 3))        # bas
+    card.fill(palette.color("violet_bright"), (cx - 1, cy - 4, 1, 1))
+    if progress >= 1.0:
+        from src.entities.enemies.shadow_shambler import _glyph
+        glyph = _glyph(True)
+        bob = (frame // 12) % 2
+        card.blit(glyph, (cx - glyph.get_width() // 2, cy - 18 - bob))
 
 
 def _icon_sneak(card, cx: int, cy: int, progress: float, frame: int) -> None:

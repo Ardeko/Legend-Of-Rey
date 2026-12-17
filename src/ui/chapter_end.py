@@ -64,6 +64,9 @@ class ChapterResult:
     # buyuklugu - kazanilmasa da gosteriliyor (asagi bkz.).
     ghost: bool | None = None
     ghost_bonus: int = 0
+    # Ayni satiri B16 (kaldirma) ve B17 (az gecis) de kullaniyor; etiket
+    # 11.12.2026'ya kadar hep "Sessiz gecis" yaziyordu. Duz dize anahtar.
+    bonus_label_key: str = "chapter_end.ghost"
     # Bolumun KENDI verdigi yetenek puani (B15'in hayalet odulu gibi).
     # Bolum sonu puani ayrica ekranin kendisi tarafindan veriliyor
     # (`skilltree.award_chapter`) - ikisi ayni satirda toplaniyor.
@@ -72,6 +75,22 @@ class ChapterResult:
     @property
     def missed_secret(self) -> bool:
         return self.secrets_total > 0 and self.secrets_found < self.secrets_total
+
+
+def record_finish(data, chapter_key: str, best_combo: int) -> None:
+    """Bolum bitti: en iyi zincir ve gecilen bolum kayda - TEK kapi.
+
+    16.12.2026'ya kadar her bolum bunu kendisi yaziyordu: `best_combo`
+    B8, B9, B12 ve B15-B18'de hic guncellenmiyordu, `chapters_cleared`
+    ise yalnizca B2-B4'te yaziliyordu. Ana menu karti ve epilog yanlis
+    sayilar okuyordu. Puan gibi (`skilltree.award_chapter`) bu da bolum
+    sonu ekranina tasindi; ekrani olmayan B18 ayni fonksiyonu cagiriyor.
+    """
+    if data is None:
+        return
+    data.best_combo = max(int(data.best_combo or 0), int(best_combo))
+    if chapter_key and chapter_key not in data.chapters_cleared:
+        data.chapters_cleared.append(chapter_key)
 
 
 def format_time(frames: int) -> str:
@@ -100,6 +119,8 @@ class ChapterEndScene(Scene):
         # Hangi bolumler verdigi `SKILL_POINT_CHAPTERS`te; kaynak bayragi
         # yuzunden bolumu yeniden oynamak ikinci puani vermiyor.
         self.skill_points = self._award_skill_point()
+        if result is not None:
+            record_finish(save_data, result.chapter_key, result.best_combo)
         # **Kayit BURADA yaziliyor.** Bir donem hicbir yerde yazilmiyordu:
         # `write_save` yalnizca yeni oyunda, olumde ve duraklat
         # menusunun "ANA MENU"sunde cagriliyordu. Yani bir bolumu
@@ -197,7 +218,7 @@ class ChapterEndScene(Scene):
         if data.ghost is not None:
             value = (f"+{data.ghost_bonus}" if data.ghost
                      else f"0 / {data.ghost_bonus}")
-            rows.append(("chapter_end.ghost", value,
+            rows.append((data.bonus_label_key, value,
                          "reward" if data.ghost else "ui_text"))
         # Yetenek puani EN SONDA: goz son satira takiliyor ve bu satirin
         # istedigi sey bir sonraki adim - "duraklat menusunden harca".

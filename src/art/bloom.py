@@ -29,7 +29,9 @@ katmaninda serbest".)
 ## Arayuz isimaz
 
 `PlayScene.draw` bunu dunya ve isik katmanlarindan SONRA, tus gostergesi
-ve HUD'dan ONCE cagiriyor. Yazilar keskin kaliyor.
+ve HUD'dan ONCE cagiriyor. Yazilar keskin kaliyor. GPU isimasi
+(`src/core/gpu.py`) sunumda calisiyor ama kaynagini ayni anda aliyor
+(`Game.mark_bloom_source`, 17.12.2026) - orada da arayuz isimaz.
 
 ## Erisilebilirlik
 

@@ -682,12 +682,14 @@ class Chapter18Scene(PlayScene):
         if data is not None:
             data.chapter = 18
             data.chapter_name = "chapter.end"
-            data.playtime_frames += self.frames
             data.flags["finished"] = True
             if self.silence.done:
                 data.flags["ch18_silenced"] = True
             # Epilog jenerigi bunu kayittan okuyor (`systems/homecoming`).
             data.flags["ch18_clean"] = clean
+            # Ozet ekrani yok ama en iyi zincir ve "gecildi" yine kayda.
+            from src.ui.chapter_end import record_finish
+            record_finish(data, "chapter.end", self.player.combo.best)
             # **Diske yaziliyor.** (24.09.2026'da bulunan hata.) B18'de
             # bolum sonu ekrani yok, yani o ekranin yaptigi kayit da
             # yok - "finished" yalnizca bellekte kaliyordu. Oyunu bitiren
@@ -712,7 +714,8 @@ class Chapter18Scene(PlayScene):
 
     # --- Cizim --------------------------------------------------------------
     def draw_background(self, surface: pygame.Surface, offset) -> None:
-        cave_backdrop.draw(surface, offset, self.frames, self.depth)
+        cave_backdrop.draw(surface, offset, self.frames, self.depth,
+                           chapter=18)
 
     def draw_foreground(self, surface: pygame.Surface, offset) -> None:
         # Yoldasi **sahne ciziyor** - `PlayScene` yalnizca `allies`

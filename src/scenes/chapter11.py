@@ -31,8 +31,9 @@ import math
 
 import pygame
 
+from src.systems import secrets as secret_ledger
 from src.art import palette
-from src.config import TILE_SIZE
+from src.config import CH11_SHAFT_BODY_LIFT, CH11_SHAFT_RADIUS, TILE_SIZE
 from src.core.input import Action
 from src.core.juice import ImpactWeight
 from src.scenes.play import PlayScene
@@ -42,10 +43,11 @@ from src.systems.light import LightState
 from src.ui.chapter_end import ChapterEndScene, ChapterResult
 from src.ui.dialogue import Line
 from src.ui.i18n import t
-from src.world import cave_backdrop
+from src.world import cave_backdrop, light_shaft
 from src.world.pickups import Chest
 from src.world.rooms.chapter11 import (
-    BEAM_DIRECTION, CHEST_GOLD, HALL_DOOR_ROWS, HALL_DOOR_TILE,
+    BEAM_DIRECTION, CEILING, CHEST_GOLD, ENTRY_SHAFT_COLUMN, FLOOR_TOP,
+    HALL_DOOR_ROWS, HALL_DOOR_TILE,
     HALL_EMITTER_TILE, HALL_MIRROR_TILES, HALL_RECEIVER_TILE, LEVEL,
     LIE_INDEX, ROOM_STARTS, SECRETS_TOTAL, TEACH_EMITTER_TILE,
     TEACH_MIRROR_TILE,
@@ -117,6 +119,10 @@ class Chapter11Scene(PlayScene):
 
         # **Isik sistemi Bolum 3'ten.** Golge yaratiklari bunu soruyor.
         self.light = LightState()
+        # Giris odasinin huzmesi - golge yaratigi burada kesilebiliyor.
+        self.light.set_static("shaft", self._shaft_x(),
+                              FLOOR_TOP * TILE_SIZE - CH11_SHAFT_BODY_LIFT,
+                              CH11_SHAFT_RADIUS)
 
         # Iki bulmaca: ogretme odasi ve salon.
         self.teach_mirror = Mirror(*TEACH_MIRROR_TILE, kind=beam.SLASH)
@@ -313,7 +319,10 @@ class Chapter11Scene(PlayScene):
         for enemy in self.enemies:
             if getattr(enemy, "shrugged_off", 0) > 0:
                 self.rule_hinted = True
-                self.show_toast(t("chapter11.rule"), frames=220)
+                # Kart (ilk karsilasma, `on_shadow_shrug`) ayni karede
+                # aciksa ayni sozu iki kez yazma - kart zaten soyluyor.
+                if self.mechanic_card is None:
+                    self.show_toast(t("chapter11.rule"), frames=220)
                 return
 
     # --- Sandik ve cikis ----------------------------------------------------
@@ -325,7 +334,7 @@ class Chapter11Scene(PlayScene):
             if not chest.rect.colliderect(self.player.body.rect):
                 continue
             chest.open()
-            self.earned_gold += chest.gold
+            self.award_gold(chest.gold)
             self.secret_found = True
             self.pickup_juice(gold=True)
 
@@ -352,9 +361,7 @@ class Chapter11Scene(PlayScene):
         if data is not None:
             data.chapter = 11
             data.chapter_name = "chapter.mirror_hall"
-            data.playtime_frames += self.frames
-            data.best_combo = max(data.best_combo, self.player.combo.best)
-            data.secrets_found += result.secrets_found
+            secret_ledger.record(data, 11, result.secrets_found)
         from src.scenes.chapter12 import Chapter12Scene
         self.scenes.push(
             ChapterEndScene, result=result,
@@ -455,9 +462,16 @@ class Chapter11Scene(PlayScene):
         surface.blit(image, position)
         surface.set_clip(previous)
 
+    @staticmethod
+    def _shaft_x() -> float:
+        return ENTRY_SHAFT_COLUMN * TILE_SIZE + TILE_SIZE * 0.5
+
     def draw_background(self, surface: pygame.Surface, offset) -> None:
-        cave_backdrop.draw(surface, offset, self.game.frame, self.depth)
+        cave_backdrop.draw(surface, offset, self.game.frame, self.depth,
+                           chapter=11)
         self._draw_wall_mirror(surface, offset)
+        light_shaft.draw(surface, offset, self._shaft_x(), CEILING * TILE_SIZE,
+                         FLOOR_TOP * TILE_SIZE, self.game.frame)
 
     def draw_foreground(self, surface: pygame.Surface, offset) -> None:
         self._draw_beams(surface, offset)

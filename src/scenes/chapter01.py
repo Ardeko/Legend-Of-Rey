@@ -190,6 +190,12 @@ class Chapter01Scene(PlayScene):
             return 0.0
         return self.gift_frames / GIFT_FLIGHT_FRAMES
 
+    def compass_goal(self) -> tuple[float, float] | None:
+        """Kolye Cemo onu firlatip Rey'in gogsune varana kadar YOK."""
+        if not self.necklace:
+            return None
+        return super().compass_goal()
+
     def _necklace_target(self) -> tuple[float, float]:
         """Kolyenin varacagi nokta - oyuncunun gogsu."""
         body = self.player.body

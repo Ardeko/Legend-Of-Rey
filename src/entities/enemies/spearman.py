@@ -134,12 +134,7 @@ class Spearman(Enemy):
         gecilebiliyor. Uzun menzilin bir de dikey cevabi olmali, yoksa
         tek cozum kacinma olurdu.
         """
-        reach = SPEARMAN_REACH + 14
-        rect = pygame.Rect(0, 0, reach, 10)
-        if self.facing > 0:
-            rect.midleft = (int(self.body.center_x), int(self.body.center_y))
-        else:
-            rect.midright = (int(self.body.center_x), int(self.body.center_y))
+        rect = self._spear_rect()
         # `targets` = **kimi vuruyor**, `team` diye bir alan yok.
         # Burada `team=Team.ENEMY, frames=...` yaziyordu ve Mizrakli
         # ilk saldirisinda oyunu cokutuyordu (`TypeError`). Uc bolumde
@@ -150,6 +145,20 @@ class Spearman(Enemy):
             rect=rect, targets=Team.PLAYER, damage=self.damage,
             owner=self, active_frames=self.active_frames,
             knockback=SPEARMAN_PUSHBACK))
+
+    def _spear_rect(self) -> pygame.Rect:
+        """Mizragin kutusu - vurus ve Onsezi ayni hesabi paylasir."""
+        reach = SPEARMAN_REACH + 14
+        rect = pygame.Rect(0, 0, reach, 10)
+        if self.facing > 0:
+            rect.midleft = (int(self.body.center_x), int(self.body.center_y))
+        else:
+            rect.midright = (int(self.body.center_x), int(self.body.center_y))
+        return rect
+
+    def foresight_rect(self) -> pygame.Rect | None:
+        """Onsezi (systems/echo.py): mizragin uzun ve DAR cizgisi."""
+        return self._spear_rect()
 
     # --- Cizim ---------------------------------------------------------------
     def draw_extra(self, surface: pygame.Surface, offset) -> None:

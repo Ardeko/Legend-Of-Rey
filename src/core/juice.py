@@ -23,7 +23,8 @@ from dataclasses import dataclass
 from enum import Enum, auto
 
 from src.config import (
-    RUMBLE_BOSS, RUMBLE_FINISHER, RUMBLE_KILL, RUMBLE_NORMAL,
+    GPU_PULSE_FINISHER, GPU_PULSE_KILL,
+    FINISHER_PUNCH, RUMBLE_BOSS, RUMBLE_FINISHER, RUMBLE_KILL, RUMBLE_NORMAL,
     HIT_FLASH_FRAMES, HITSTOP_BOSS, HITSTOP_FINISHER, HITSTOP_KILL,
     HITSTOP_NORMAL, SHAKE_BOSS_FRAMES, SHAKE_BOSS_PIXELS, SHAKE_BOSS_ROTATION,
     SHAKE_DECAY, SHAKE_FINISHER_FRAMES, SHAKE_FINISHER_PIXELS,
@@ -178,6 +179,38 @@ class ScreenShake:
         return (round(self.offset_x), round(self.offset_y))
 
 
+class CameraPunch:
+    """Bitiricide kamera darbe yonunde 3 px itilir ve geri doner (V3).
+
+    Sarsinti titrer, itis TEK yonlu: bitirici "ayri bir olay" gibi okunur.
+    Profil tam sayi (CLAUDE.md 9: ondalik ofset piksel art'i titretir).
+    Sarsinti ayari kapaliysa itis de yok - ikisi de kamera hareketi.
+    """
+
+    def __init__(self) -> None:
+        self.step = len(FINISHER_PUNCH)
+        self.direction = (0.0, 0.0)
+
+    def trigger(self, direction: tuple[float, float]) -> None:
+        length = math.hypot(direction[0], direction[1])
+        if length < 1e-5:
+            return
+        self.direction = (direction[0] / length, direction[1] / length)
+        self.step = 0
+
+    def update(self) -> None:
+        if self.step < len(FINISHER_PUNCH):
+            self.step += 1
+
+    @property
+    def offset(self) -> tuple[int, int]:
+        if self.step >= len(FINISHER_PUNCH):
+            return (0, 0)
+        pixels = FINISHER_PUNCH[self.step]
+        return (round(self.direction[0] * pixels),
+                round(self.direction[1] * pixels))
+
+
 @dataclass
 class HitFlash:
     """Vurulan hedefin birkac kare tamamen beyaz olmasi."""
@@ -219,6 +252,7 @@ class Juice:
     def __init__(self, game, spawn_particles=None) -> None:
         self.game = game
         self.shake = ScreenShake()
+        self.punch = CameraPunch()
         self._spawn_particles = spawn_particles
 
     def configure(self, *, shake_enabled: bool = True,
@@ -228,6 +262,14 @@ class Juice:
 
     def update(self) -> None:
         self.shake.update()
+        self.punch.update()
+
+    @property
+    def camera_offset(self) -> tuple[int, int]:
+        """Sarsinti + bitirici itisi, tam sayi."""
+        sx, sy = self.shake.offset
+        px, py = self.punch.offset
+        return (sx + px, sy + py)
 
     # --- Tek giris noktasi --------------------------------------------------
     def on_hit(self, event: ImpactEvent, target_flash: HitFlash | None = None,
@@ -235,6 +277,10 @@ class Juice:
         """Ucu birden ayni karede: hitstop + sarsinti + parcacik."""
         self.game.hitstop(_HITSTOP[event.weight])
         self.shake.add(event.weight, event.direction)
+        if (event.weight is ImpactWeight.FINISHER and self.shake.enabled
+                and self.shake.intensity_scale > 0.0):
+            self.punch.trigger(event.direction)
+        self._pulse(event.weight)
         self._rumble(event.weight)
 
         if target_flash is not None:
@@ -244,6 +290,16 @@ class Juice:
 
         if self._spawn_particles is not None:
             self._spawn_particles(event)
+
+    def _pulse(self, weight: ImpactWeight) -> None:
+        gpu = getattr(self.game, "gpu", None)
+        if gpu is None or weight not in (ImpactWeight.FINISHER, ImpactWeight.KILL):
+            return
+        # Ayar sahne açıldıktan sonra da değişebilir.
+        shake = self.game.settings.get("screen_shake", 1.0)
+        if self.shake.enabled and self.shake.intensity_scale > 0 and shake > 0:
+            strength = GPU_PULSE_KILL if weight is ImpactWeight.KILL else GPU_PULSE_FINISHER
+            gpu.pulse(strength * shake)
 
     def explosion(self, x: float, y: float,
                   weight: ImpactWeight = ImpactWeight.BOSS) -> None:

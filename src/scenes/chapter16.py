@@ -42,6 +42,7 @@ import math
 
 import pygame
 
+from src.systems import secrets as secret_ledger
 from src.art import palette
 from src.config import TILE_SIZE
 from src.core.input import Action
@@ -358,7 +359,7 @@ class Chapter16Scene(PlayScene):
             if not chest.rect.colliderect(self.player.body.rect):
                 continue
             chest.open()
-            self.earned_gold += chest.gold
+            self.award_gold(chest.gold)
             self.secret_found = True
             self.pickup_juice(gold=True)
 
@@ -384,6 +385,8 @@ class Chapter16Scene(PlayScene):
         gold = self.earned_gold + (LIFT_BONUS if lifted else 0)
         if lifted:
             self.show_toast(t("chapter16.lifted"), frames=260)
+            if self.save_data is not None:
+                self.save_data.gold += LIFT_BONUS
         result = ChapterResult(
             chapter_key="chapter.backtoback",
             frames=self.frames,
@@ -393,13 +396,13 @@ class Chapter16Scene(PlayScene):
             secrets_total=SECRETS_TOTAL,
             ghost=lifted,
             ghost_bonus=LIFT_BONUS,
+            bonus_label_key="chapter_end.lift_bonus",
         )
         data = self.save_data
         if data is not None:
             data.chapter = 16
             data.chapter_name = "chapter.backtoback"
-            data.playtime_frames += self.frames
-            data.secrets_found += result.secrets_found
+            secret_ledger.record(data, 16, result.secrets_found)
             if lifted:
                 data.flags["ch16_lifted"] = True
         from src.scenes.chapter17 import Chapter17Scene
@@ -429,7 +432,8 @@ class Chapter16Scene(PlayScene):
 
     # --- Cizim --------------------------------------------------------------
     def draw_background(self, surface: pygame.Surface, offset) -> None:
-        cave_backdrop.draw(surface, offset, self.frames, self.depth)
+        cave_backdrop.draw(surface, offset, self.frames, self.depth,
+                           chapter=16)
 
     def draw_foreground(self, surface: pygame.Surface, offset) -> None:
         for chest in self.chests:

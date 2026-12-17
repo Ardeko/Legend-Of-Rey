@@ -257,6 +257,71 @@ def test_shadow() -> None:
         game.shutdown()
 
 
+# --- 5b. Giris odasindaki yaratik KESILEBILIR --------------------------------
+def test_entry_shaft() -> None:
+    """Arda, 16.12.2026: *"basindaki ilk dusmani kesemiyorum"*.
+
+    Giris odasinda hic isik yoktu; ipucu "isiga cek" diyordu. Artik
+    tavandan bir huzme var: oyuncu beklerken yaratik ona yurur, huzmeye
+    girer, durur ve kesilebilir olur. Huzmenin disinda kural ayni.
+    """
+    print("\n--- giris huzmesi ---")
+    game = Game()
+    try:
+        scene = start(game)
+        shadows = [e for e in scene.enemies
+                   if type(e).__name__ == "ShadowShambler"]
+        check(bool(shadows), "giris odasinda golge yaratigi var")
+        creature = min(shadows, key=lambda e: e.body.center_x)
+        check(not creature._in_light, "dogdugu yer karanlik - ders ayni")
+
+        # Okunurluk (Arda, 16.12.2026: "infosunu net ver").
+        from src.combat.hitbox import Hitbox, Team
+        dark_box = Hitbox(rect=pygame.Rect(0, 0, 20, 20), damage=10,
+                          owner=scene.player, targets=Team.ENEMY)
+        dark_box.rect.center = (int(creature.body.center_x),
+                                int(creature.body.center_y))
+        creature.take_damage(dark_box, (1.0, 0.0))
+        check(creature.immune_glyph > 0, "bos vurus: basin ustunde 'isik yok' isareti")
+        check(bool(scene.save_data.flags.get("hint_shadow"))
+              and scene.mechanic_card is not None
+              and scene.mechanic_card.body_key == "hint.shadow",
+              "ilk bos vurusta kural karti acildi")
+        scene.update()
+        from src.ui.i18n import t
+        check(scene.toast != t("chapter11.rule"),
+              "kart aciksa ayni kural bildirim olarak TEKRARLANMIYOR")
+        lit_at = None
+        for frame in range(600):
+            game.input.begin_frame()
+            game.input.end_frame()
+            scene.update()
+            if creature._in_light:
+                lit_at = frame
+                break
+        check(lit_at is not None, "yaratik oyuncuya yururken huzmeye giriyor",
+              f"{lit_at} kare")
+        check(scene.player.health == scene.player.max_health,
+              "oyuncu hasar almadan", str(scene.player.health))
+        from src.combat.hitbox import Hitbox, Team
+        box = Hitbox(rect=pygame.Rect(0, 0, 20, 20), damage=10,
+                     owner=scene.player, targets=Team.ENEMY)
+        box.rect.center = (int(creature.body.center_x),
+                           int(creature.body.center_y))
+        before = creature.health
+        result = creature.take_damage(box, (1.0, 0.0))
+        check(result.hit and creature.health < before,
+              "huzmede KESILEBILIYOR", f"{before} -> {creature.health}")
+        check(creature.body.vx == 0.0 and creature._in_light,
+              "isik civiliyor: vurulunca karanliga savrulmuyor",
+              f"vx={creature.body.vx}")
+        check(not scene.light.in_light(scene.player.body.center_x,
+                                       scene.player.body.center_y),
+              "oyuncunun dogdugu yer huzmenin disinda")
+    finally:
+        game.shutdown()
+
+
 # --- 6. Yuksek aynalar ziplanabilir ------------------------------------------
 def test_high_mirrors_reachable() -> None:
     """Yuksek aynalar bir cikintidan cevrilmeli.
@@ -333,6 +398,7 @@ def main() -> int:
     test_puzzle()
     test_lie()
     test_shadow()
+    test_entry_shaft()
     test_high_mirrors_reachable()
     test_chapter_end()
 

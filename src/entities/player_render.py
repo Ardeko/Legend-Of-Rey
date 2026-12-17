@@ -9,11 +9,17 @@ Bir gun dovus hissi bozuldugunda ilk bakilacak yer orasi.
 """
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import pygame
 
-from src.art import contact_shadow, palette, rimlight
+from src.art import contact_shadow, palette, rimlight, sprite_override
+from src.combat import weapons
 from src.combat.combo import AttackPhase
 from src.combat.hitbox import melee_rect
+
+if TYPE_CHECKING:
+    from src.entities.player import Player
 
 IFRAME_BLINK_ALPHA = 140
 IFRAME_BLINK_PERIOD = 3
@@ -38,7 +44,29 @@ SHIELD_BACK_OFFSET = 6
 SHIELD_SHOULDER_DROP = 2
 
 
-def draw_player(player, surface: pygame.Surface,
+def _pivot_pose(player: Player) -> tuple[str, int] | None:
+    """Yönün değiştiği ilk kare. Hızlı dönüşte uzun pivot ardından gelir."""
+    if (player.body.grounded and player.facing != player._last_facing
+            and player.animator.state in ("idle", "run", "turn", "brake")):
+        return "pivot", 0
+    return None
+
+
+def _gilds(player: Player) -> bool:
+    """AI'li karakterin bitirici savurusu: karedeki iz pirince boyanir.
+
+    Prosedurel karakterde ayni isi `trail.chain = "brass"` yapiyor
+    (`player_anim._feed_trail`); AI seridinde iz karenin icinde.
+    """
+    # Tek vuruslu zincirde (yumruk) her vurus "son" vurus - agir bitirici
+    # anlami yok, her yumruk altinlanmasin.
+    return (player.chain.is_finisher
+            and len(weapons.get(player.weapon).chain) > 1
+            and player.animator.state.startswith("attack")
+            and sprite_override.has_strips(player.animator.character))
+
+
+def draw_player(player: Player, surface: pygame.Surface,
                 offset: tuple[int, int]) -> None:
     """Oyuncuyu gecerli cizim kipinde cizer."""
     if player.scene.game.box_mode:
@@ -48,11 +76,13 @@ def draw_player(player, surface: pygame.Surface,
 
     image = player.animator.render(
         player.facing,
+        pose=_pivot_pose(player),
         flash=player.flash.active,
         squash=player.squash.current,
         silhouette_mode=player.scene.game.silhouette_mode,
         alpha=_alpha(player),
         shadow=False,
+        gild=_gilds(player),
     )
     if image is None:
         _draw_box(player, surface, offset)
@@ -75,6 +105,10 @@ def draw_player(player, surface: pygame.Surface,
     # Derinde golge kenarina ortamin rengi (`src/art/rimlight.py`).
     rimlight.draw(surface, image, (x, y), getattr(player.scene, "rim_light", None),
                   foot_row=int(foot))
+    # Mesale/ates o yone bakan kenari yakar (G2).
+    rimlight.draw_point(surface, image, (x, y), _point_lights(player.scene),
+                        (player.body.center_x, player.body.center_y),
+                        foot_row=int(foot))
     # Kalkan SIRTTA ama sprite'in USTUNDE: arkasina cizilen ilk surumde
     # govde ve pelerin onu tamamen yutuyordu (ekran goruntusunde yoktu).
     # Sirtin dis kenarinda, omuz hizasinda duruyor - elde degil, o yuzden
@@ -84,6 +118,11 @@ def draw_player(player, surface: pygame.Surface,
 
     if player.dodge.counter_ready:
         _draw_counter_hint(player, surface, offset)
+
+
+def _point_lights(scene) -> list:
+    lights = getattr(scene, "point_lights", None)
+    return lights() if callable(lights) else []
 
 
 def _shield_image(facing: int) -> pygame.Surface:

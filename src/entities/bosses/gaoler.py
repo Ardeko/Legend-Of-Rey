@@ -363,7 +363,7 @@ class Gaoler(Boss):
             spot = self.scene.free_spot_near(x, self.body.bottom, self.body)
             enemy = Shambler(self.scene, spot[0], spot[1])
             enemy.aware = True
-            self.scene.enemies.append(enemy)
+            self.summon_minion(enemy)
             self.called += 1
             spawned += 1
             self.scene.particles.burst(spot[0], spot[1] - 8, 10,

@@ -40,6 +40,7 @@ import math
 
 import pygame
 
+from src.systems import secrets as secret_ledger
 from src.art import palette
 from src.config import (
     NOISE_ATTACK, NOISE_CHIME, NOISE_DODGE, NOISE_LAND, NOISE_RESONATE,
@@ -454,7 +455,7 @@ class Chapter15Scene(PlayScene):
             if not chest.rect.colliderect(self.player.body.rect):
                 continue
             chest.open()
-            self.earned_gold += chest.gold
+            self.award_gold(chest.gold)
             self.secret_found = True
             self.pickup_juice(gold=True)
 
@@ -482,6 +483,9 @@ class Chapter15Scene(PlayScene):
         gold = self.earned_gold
         if ghost:
             gold += GHOST_BONUS
+            # Bonus KAYDA da giriyor (11.12.2026'ya kadar yalniz ekrandaydi).
+            if self.save_data is not None:
+                self.save_data.gold += GHOST_BONUS
             self.show_toast(t("chapter15.ghost"), frames=260)
         # `ghost`/`ghost_bonus` ozet ekranina da gidiyor: odul yalnizca
         # altin sayisina eklenseydi kazanan neden kazandigini,
@@ -511,8 +515,7 @@ class Chapter15Scene(PlayScene):
         if data is not None:
             data.chapter = 15
             data.chapter_name = "chapter.silence"
-            data.playtime_frames += self.frames
-            data.secrets_found += result.secrets_found
+            secret_ledger.record(data, 15, result.secrets_found)
             if ghost:
                 data.flags["ch15_ghost"] = True
         from src.scenes.chapter16 import Chapter16Scene
@@ -524,7 +527,8 @@ class Chapter15Scene(PlayScene):
 
     # --- Cizim ---------------------------------------------------------------
     def draw_background(self, surface: pygame.Surface, offset) -> None:
-        cave_backdrop.draw(surface, offset, self.game.frame, self.depth)
+        cave_backdrop.draw(surface, offset, self.game.frame, self.depth,
+                           chapter=15)
 
     def draw_foreground(self, surface: pygame.Surface, offset) -> None:
         for chime in self.chimes:

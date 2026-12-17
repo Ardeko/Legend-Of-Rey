@@ -38,14 +38,18 @@ def invalidate_all() -> None:
     kalkarsa patlar. Ayrica cagri seyrek (yalnizca ayar degisiminde),
     yani import maliyeti onemsiz.
     """
-    from src.art import (animator, bloom, brightness, contact_shadow, glow, lighting,
+    from src.art import (animator, bloom, brightness, contact_shadow, decor, glow, lighting,
                          portrait, postfx, projectiles, rimlight, tileset)
     from src.entities import candle_keeper
     from src.scenes import staging
     from src.ui import echo_view, text
-    from src.world import cave_backdrop, water, weapon_shrine
+    from src.world import (cave_backdrop, quest_spots, vaults, water,
+                           weapon_shrine)
 
     animator.clear_cache()
+    decor.clear_cache()
+    quest_spots.clear_cache()
+    vaults.clear_cache()
     tileset.clear_cache()
     postfx.clear_cache()
     brightness.clear_cache()
@@ -57,6 +61,18 @@ def invalidate_all() -> None:
     glow.clear_cache()
     bloom.clear_cache()
     rimlight.clear_cache()
+    from src.world import light_shaft
+    light_shaft.clear_cache()
+    from src.entities.enemies import shadow_shambler
+    shadow_shambler.clear_cache()
+    from src.art import gild, icons, sprite_override
+    icons.clear_cache()
+    # Bitirici yaldizi: ham AI karesinden boyanmis kopya (renk korlugu
+    # remap'i ve ekran bicimi degisince bayatliyor).
+    gild.clear_cache()
+    # AI seritleri yuklenirken renk korlugu remap'inden geciyor: palet
+    # degisince yeniden okunmali. Animator onbellegi de yukarida temizlendi.
+    sprite_override.clear_cache()
     contact_shadow.clear_cache()
     projectiles.clear_cache()
     cave_backdrop.clear_cache()

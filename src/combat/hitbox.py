@@ -83,6 +83,10 @@ class Hitbox:
 
     frames_alive: int = 0
     already_hit: set = field(default_factory=set)
+    # Kacinmanin dokunulmazligiyla ICINDEN gecilen hedefler. Bir kez
+    # bildirilir (Yanki Ani, 11.12.2026) - `already_hit`ten ayri, cunku
+    # siyirmak vurulmak degil.
+    grazed: set = field(default_factory=set)
     expired: bool = False
     # Mermi hareketinin kesir birikimi - bkz. `update`.
     _drift_x: float = 0.0
@@ -149,7 +153,7 @@ class DamageResult:
 class HitboxManager:
     """Aktif hitbox'lari tutar ve her kare cozer."""
 
-    def __init__(self, on_hit=None) -> None:
+    def __init__(self, on_hit=None, on_graze=None) -> None:
         self.boxes: list[Hitbox] = []
         # Mermilerin duvarda olmesi icin. Sahne kuruyor; `None` ise
         # `stop_on_solid` sessizce calismiyor (dovus test odasi gibi
@@ -157,6 +161,10 @@ class HitboxManager:
         self.tilemap = None
         # Sahne bunu saglar; vurus degdiginde game feel'i tetikler.
         self._on_hit = on_hit
+        # Kacinma bir vurusu YUTTU (kutu dokunulmaz hedefle kesisti).
+        # Sahne True donerse kutu o hedef icin harcanir - kacinilan vurus
+        # dokunulmazlik bitince ayni hedefi yakalayamaz.
+        self._on_graze = on_graze
 
     def clear(self) -> None:
         self.boxes.clear()
@@ -198,7 +206,10 @@ class HitboxManager:
             # kimseye ulasmiyor.
             if entity is box.owner:
                 continue
-            if entity in box.already_hit or not _is_hittable(entity):
+            if entity in box.already_hit:
+                continue
+            if not _is_hittable(entity):
+                self._graze(box, entity)
                 continue
             if not box.rect.colliderect(entity.hurtbox):
                 continue
@@ -212,6 +223,25 @@ class HitboxManager:
             if not box.pierce:
                 box.expired = True
                 return
+
+    def _graze(self, box: Hitbox, entity) -> None:
+        """Dokunulmaz hedef KACINIRKEN kutunun icindeyse - bir kez bildir.
+
+        Yalniz kacinmanin dokunulmazligi sayilir; vurulduktan sonraki
+        dokunulmazlik (iframes) bir beceri degil, odul almamali.
+        """
+        if self._on_graze is None or entity in box.grazed:
+            return
+        dodge = getattr(entity, "dodge", None)
+        if dodge is None or not getattr(dodge, "invulnerable", False):
+            return
+        if getattr(entity, "dead", False):
+            return
+        if not box.rect.colliderect(entity.hurtbox):
+            return
+        box.grazed.add(entity)
+        if self._on_graze(box, entity):
+            box.already_hit.add(entity)
 
     @property
     def active_count(self) -> int:

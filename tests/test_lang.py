@@ -65,7 +65,10 @@ pygame.display.init()
 pygame.font.init()
 pygame.display.set_mode((64, 64))
 
-from src.config import INTERNAL_WIDTH  # noqa: E402
+from src.config import (  # noqa: E402
+    EQUIP_DESC_COLUMNS, EQUIP_DESC_LINES, EQUIP_GUTTER, EQUIP_LIST_WIDTH, EQUIP_PAD,
+    EQUIP_WIDTH, INTERNAL_WIDTH,
+)
 from src.ui import i18n, text  # noqa: E402
 from src.ui.dialogue import MAX_LINES, WRAP_WIDTH_PORTRAIT, _wrap  # noqa: E402
 
@@ -93,6 +96,14 @@ PANEL_LIMITS: dict[str, int] = {
     "settings.controls": 300,
     "character.controls": 300,
     "combat.controls": 460,
+}
+
+# Panelin KENDI sardigi metinler: onek -> (sarma sutunu, en cok satir,
+# piksel genisligi). Ekipman aciklamasi detay sutununda 3 satira
+# sariliyor ve fazlasi kirpiliyor - kirpilan son satiri burada yakaliyoruz.
+WRAPPED: dict[str, tuple[int, int, int]] = {
+    "equipment.desc_": (EQUIP_DESC_COLUMNS, EQUIP_DESC_LINES,
+                        EQUIP_WIDTH - 2 * EQUIP_PAD - EQUIP_LIST_WIDTH - EQUIP_GUTTER),
 }
 
 
@@ -173,6 +184,17 @@ def main() -> int:
                     if width > limit:
                         tasan.append(f"{key} satir {index}: {width}>{limit}")
                 continue
+            wrapped = next((spec for prefix, spec in WRAPPED.items()
+                            if key.startswith(prefix)), None)
+            if wrapped is not None:
+                columns, lines, pixels = wrapped
+                rows = _wrap(ornek, columns)
+                if len(rows) > lines:
+                    tasan.append(f"{key} {len(rows)}>{lines} satir")
+                tasan += [f"{key} satir {index}: {text.text_width(row)}>{pixels}"
+                          for index, row in enumerate(rows, start=1)
+                          if text.text_width(row) > pixels]
+                continue
             width = text.text_width(ornek)
             limit = PANEL_LIMITS.get(key, MAX_LINE_WIDTH)
             if width > limit:
@@ -187,8 +209,10 @@ def main() -> int:
     # bunu goremedi, cunku iki dosyada da ayni yanlis yerdeydi.
     print("\n--- kod / tablo ortusmesi ---")
     namespaces = sorted({k.split(".")[0] for k in source})
+    # Gorev gunlugu (16.12.2026) uc parcali anahtar kullaniyor:
+    # "quest.cemo_marks.b3". Yaprak noktali alt yol olabilir.
     key_like = re.compile(
-        r"[\"'](" + "|".join(namespaces) + r")\.([a-z0-9_]+)[\"']")
+        r"[\"'](" + "|".join(namespaces) + r")\.([a-z0-9_]+(?:\.[a-z0-9_]+)*)[\"']")
     # "save.json" gibi dosya adlari anahtar gibi gorunur; uzantiyla ele.
     FILE_SUFFIXES = {"json", "tmp", "bak", "py", "png", "wav", "ogg", "txt"}
 
@@ -197,7 +221,7 @@ def main() -> int:
     for path in sorted(ROOT.joinpath("src").rglob("*.py")):
         for match in key_like.finditer(path.read_text(encoding="utf-8")):
             namespace, leaf = match.group(1), match.group(2)
-            if leaf in FILE_SUFFIXES:
+            if leaf.rsplit(".", 1)[-1] in FILE_SUFFIXES:
                 continue
             key = f"{namespace}.{leaf}"
             used.add(key)

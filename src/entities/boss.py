@@ -44,9 +44,16 @@ class Boss(Enemy):
     # Can yuzdesi esikleri, **buyukten kucuge**. (0.6, 0.3) = iki gecis.
     phases: tuple[float, ...] = (0.5,)
     boss_name_key: str = "boss.unknown"
+    # Fark etmeyen dusmani sendeleten tilsim (Kalachev'in Pelerini) boss'a
+    # islemez: boss'un sahnesi onu zaten uyandiriyor, ve sendelemesi faz
+    # akisini bozardi.
+    stagger_immune = True
 
     def __init__(self, scene, x: float, y: float) -> None:
         super().__init__(scene, x, y)
+        # Boss ve mini-boss sikke sacmaz: odulleri (docs/ekonomi-uretim.md
+        # §1 "Mini-boss 40-60 / Boss 150-250") bolum kodunda veriliyor.
+        self.drops_gold = False
         self.phase = 0
         self.phase_armor = 0
 

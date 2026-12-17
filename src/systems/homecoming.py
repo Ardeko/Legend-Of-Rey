@@ -17,6 +17,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from src.systems import quests
+
 # `src.entities.kalachev.DEATH_FLAG` ile ayni dize. Import edilmiyor:
 # o modul dovus sistemini cekiyor, bu modul saf veri kalmali.
 KALACHEV_DEATH_FLAG = "kalachev_dead"
@@ -38,6 +40,9 @@ class Homecoming:
     clean: bool = False          # B18: sesi erken birakti
     kalachev: bool = False       # B18: Kalachev faz 2'de oldu
     deaths: int = 0              # oyun boyunca kac kez dustu
+    # Yan gorevler (Faz 4): Cemo'nun resmindeki iki karsilik.
+    cemo_trail: bool = False     # Cemo'nun Isaretleri bitti - isaret izi
+    wooden_bird: bool = False    # Yol Boyu Atesler bitti - Ardo'nun kusu
 
     @property
     def ally(self) -> str:
@@ -63,6 +68,8 @@ class Homecoming:
             clean=bool(flags.get("ch18_clean")),
             kalachev=bool(flags.get(KALACHEV_DEATH_FLAG)),
             deaths=max(0, int(getattr(data, "deaths", 0) or 0)),
+            cemo_trail=quests.is_complete(data, "cemo_marks"),
+            wooden_bird=quests.is_complete(data, "roadside_fires"),
         )
 
 

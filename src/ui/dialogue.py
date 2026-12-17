@@ -336,7 +336,15 @@ class Dialogue:
                 inset = PORTRAIT_INSET
 
         label = SPEAKER_KEYS.get(line.speaker, "speaker.rey")
-        text.draw(surface, t(label), box.x + 8 + inset, box.y - 11,
+        name_text = t(label)
+        # Ad kutuya BAGLI bir sekmede (11.12.2026). Eskiden kutunun ustune,
+        # arka plansiz yaziliyordu; oynanis replikleri dunyayi durdurmadigi
+        # icin o noktadan gecen dusmanin ustune biniyordu (B16 ekrani).
+        tab = pygame.Rect(box.x + 4 + inset, box.y - 12,
+                          text.text_width(name_text) + 10, 13)
+        panel(surface, tab, alpha=235)
+        surface.fill(colour, (tab.x + 1, tab.bottom - 2, tab.width - 2, 1))
+        text.draw(surface, name_text, tab.x + 5, tab.y + 3,
                   color=colour, outline=True)
 
         y = box.y + BOX_PADDING

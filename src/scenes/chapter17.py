@@ -40,6 +40,7 @@ import math
 
 import pygame
 
+from src.systems import secrets as secret_ledger
 from src.art import palette
 from src.config import TILE_SIZE
 from src.core.input import Action
@@ -223,7 +224,7 @@ class Chapter17Scene(PlayScene):
                        for p in self.duo.players):
                 continue
             chest.open()
-            self.earned_gold += chest.gold
+            self.award_gold(chest.gold)
             self.secret_found = True
             self.pickup_juice(gold=True)
 
@@ -252,6 +253,8 @@ class Chapter17Scene(PlayScene):
         gold = self.earned_gold + (TIDY_BONUS if tidy else 0)
         if tidy:
             self.show_toast(t("chapter17.tidy"), frames=260)
+            if self.save_data is not None:
+                self.save_data.gold += TIDY_BONUS
         result = ChapterResult(
             chapter_key="chapter.twintower",
             frames=self.frames,
@@ -261,13 +264,13 @@ class Chapter17Scene(PlayScene):
             secrets_total=SECRETS_TOTAL,
             ghost=tidy,
             ghost_bonus=TIDY_BONUS,
+            bonus_label_key="chapter_end.tidy_bonus",
         )
         data = self.save_data
         if data is not None:
             data.chapter = 17
             data.chapter_name = "chapter.twintower"
-            data.playtime_frames += self.frames
-            data.secrets_found += result.secrets_found
+            secret_ledger.record(data, 17, result.secrets_found)
             if tidy:
                 data.flags["ch17_tidy"] = True
         from src.scenes.chapter18 import Chapter18Scene
@@ -279,7 +282,8 @@ class Chapter17Scene(PlayScene):
 
     # --- Cizim --------------------------------------------------------------
     def draw_background(self, surface: pygame.Surface, offset) -> None:
-        cave_backdrop.draw(surface, offset, self.frames, self.depth)
+        cave_backdrop.draw(surface, offset, self.frames, self.depth,
+                           chapter=17)
 
     def draw_foreground(self, surface: pygame.Surface, offset) -> None:
         self._draw_divider(surface, offset)

@@ -214,7 +214,7 @@ class ExtinguishedOne(Boss):
         for i in range(CANDLE_CALL_COUNT):
             side = (-1, 0, 1)[i % 3]
             x = self.body.center_x + side * TILE_SIZE * 4
-            self.scene.enemies.append(
+            self.summon_minion(
                 ShadowShambler(self.scene, x, self.body.bottom))
             self.summoned += 1
         self._notify("candle_call")

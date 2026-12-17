@@ -14,6 +14,7 @@ import json
 from dataclasses import dataclass
 from typing import Any, Callable
 
+from src.art import skins
 from src.config import (
     BRIGHTNESS_DEFAULT, BRIGHTNESS_MAX, BRIGHTNESS_MIN, BRIGHTNESS_STEP,
 )
@@ -101,6 +102,14 @@ class Slider:
         return (self.clamp(value) - self.lo) / span
 
 
+def _skin_option(character: str, label_key: str) -> "Option":
+    choices = skins.options(character)
+    return Option(skins.SETTING_KEYS[character], label_key,
+                  tuple(skin.key for skin in choices),
+                  tuple(skin.label_key for skin in choices),
+                  note_key="settings.skin_note")
+
+
 # --- Sekme tanimlari --------------------------------------------------------
 DISPLAY_OPTIONS: tuple[Option | Slider, ...] = (
     Option("fullscreen", "settings.fullscreen", (False, True),
@@ -121,8 +130,16 @@ DISPLAY_OPTIONS: tuple[Option | Slider, ...] = (
            ("common.off", "settings.postfx_low", "settings.postfx_normal"),
            default_index=2,
            note_key="settings.postfx_note"),
+    Option("gpu", "settings.gpu", (True, False),
+           ("common.on", "common.off"), note_key="settings.gpu_note"),
+    Option("gpu_bloom", "settings.gpu_bloom", (0.0, 0.5, 1.0),
+           ("common.off", "settings.postfx_low", "settings.postfx_normal"),
+           default_index=2, note_key="settings.gpu_bloom_note"),
+    Option("crt", "settings.crt", ("off", "soft"),
+           ("common.off", "settings.crt_soft"), note_key="settings.crt_note"),
     Option("ui_scale", "settings.ui_scale", (1, 2),
-           ("settings.ui_scale_normal", "settings.ui_scale_large")),
+           ("settings.ui_scale_normal", "settings.ui_scale_large"),
+           note_key="settings.ui_scale_note"),
     # Fotosensitivite. Korku ayarindan **bagimsiz** tutuluyor: korkuyu
     # seven ama fotosensitif epilepsisi olan oyuncu, guvende olmak icin
     # butun katmani kapatmak zorunda kalmasin (docs/korku.md 8).
@@ -158,11 +175,18 @@ GAMEPLAY_OPTIONS: tuple[Option | Slider, ...] = (
     Option("echo_penalty", "settings.echo_penalty", (True, False),
            ("common.on", "common.off"),
            note_key="settings.echo_penalty_note"),
+    # Yanki tusu basili tutulur (gdd); tutmak motor engeli olan oyuncu
+    # icin yorucu. Ac/kapa ayni bedeli oduyor - yalnizca parmak serbest
+    # (CLAUDE.md 10, plan-buyuk-gecis Faz 2).
+    Option("echo_toggle", "settings.echo_key", (False, True),
+           ("settings.echo_key_hold", "settings.echo_key_toggle"),
+           note_key="settings.echo_key_note"),
     Option("auto_combo", "settings.auto_combo", (False, True),
            ("common.off", "common.on"),
            note_key="settings.auto_combo_note"),
     Option("damage_numbers", "settings.damage_numbers", (False, True),
-           ("common.off", "common.on")),
+           ("common.off", "common.on"),
+           note_key="settings.damage_numbers_note"),
     # Korku katmani (docs/korku.md). **Katman 1 asla kapanmaz** - Yanki'nin
     # yalan soylemesi bir korku efekti degil, oyunun ana mekanigi.
     # Kapanan Katman 2 (atmosfer) ve Katman 3 (sok).
@@ -190,6 +214,19 @@ GAMEPLAY_OPTIONS: tuple[Option | Slider, ...] = (
            note_key="settings.gamepad_note"),
 )
 
+# Kahraman gorunusu (Arda 17.12.2026). Secenekler `skins.SKINS`'ten: tek
+# kaynak. Ayni deger yeni oyunun "Nasil gorunmek istersin?" adiminda da
+# yaziliyor (`src/ui/skin_select.py`).
+#
+# Kendi sekmesi, cunku panel en fazla 11 satir tasiyor (satir en az
+# GLYPH_HEIGHT + 3 = 14 piksel): Goruntu 11 satirla dolu, Oynanis'a
+# eklenince 12. satir alttaki notun ustune biniyordu (`tests/test_skins.py`
+# olctu). Ardo'nun paltosu gelince ayni satira bir secenek daha ekleniyor.
+CHARACTER_OPTIONS: tuple[Option | Slider, ...] = (
+    _skin_option("rey", "settings.skin_rey"),
+    _skin_option("ardo", "settings.skin_ardo"),
+)
+
 # Tus atama sekmesi: girdileri `Binding` / `ResetBindings` - `Option` ya
 # da `Slider` degil. Ayarlar ekrani uc turu de tanıyor.
 #
@@ -201,10 +238,11 @@ TABS: tuple[tuple[str, tuple], ...] = (
     ("settings.tab_display", DISPLAY_OPTIONS),
     ("settings.tab_audio", AUDIO_OPTIONS),
     ("settings.tab_gameplay", GAMEPLAY_OPTIONS),
+    ("settings.tab_character", CHARACTER_OPTIONS),
     ("settings.tab_controls", CONTROL_ENTRIES),
 )
 
-ALL_ENTRIES: tuple = DISPLAY_OPTIONS + AUDIO_OPTIONS + GAMEPLAY_OPTIONS
+ALL_ENTRIES: tuple = DISPLAY_OPTIONS + AUDIO_OPTIONS + GAMEPLAY_OPTIONS + CHARACTER_OPTIONS
 
 
 def _defaults() -> dict[str, Any]:
@@ -286,6 +324,10 @@ class Settings:
             entry = by_key.get(key)
             if isinstance(entry, Slider):
                 value = round(entry.clamp(value), 3)
+            elif isinstance(entry, Option) and (key in ("gpu", "gpu_bloom", "crt")
+                                                or key in skins.SETTING_KEYS.values()):
+                # Bozuk bir kayıt ilk çizimde shader'a geçersiz değer göndermesin.
+                value = entry.values[entry.index_of(value)]
             self._values[key] = value
 
     def save(self) -> None:

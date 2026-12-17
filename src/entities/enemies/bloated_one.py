@@ -28,6 +28,7 @@ import math
 
 import pygame
 
+from src.art import palette
 from src.art.animation import CHARACTERS
 from src.art.animator import Animator
 from src.combat.hitbox import Hitbox, Team, melee_rect
@@ -176,8 +177,7 @@ class BloatedOne(Boss):
         from src.entities.enemies.shambler import Shambler
         for side in (-1, 1):
             x = self.body.center_x + side * TILE_SIZE * 3
-            self.scene.enemies.append(
-                Shambler(self.scene, x, self.body.bottom))
+            self.summon_minion(Shambler(self.scene, x, self.body.bottom))
             self.summoned += 1
         self._notify("summon")
 
@@ -231,19 +231,29 @@ class BloatedOne(Boss):
             self._update_animation()
 
     def draw(self, surface: pygame.Surface, offset) -> None:
-        """Buyutulmus ciziliyor - 1.6x."""
-        from src.entities.enemy_render import draw_enemy
-        ox, oy = offset
+        """Buyutulmus ciziliyor - 1.6x.
+
+        Ortak cizicinin vurus tepkisi (V2: asili kal + sonumlu kayma) ve
+        olum ani silueti (V5) burada da gecerli - kendi cizicisi oldugu
+        icin 16.12.2026'ya kadar ikisini de kaciriyordu.
+        """
+        from src.entities.enemy_render import _impact_offset, draw_enemy
         if self.scene.game.box_mode:
             draw_enemy(self, surface, offset)
             return
+        killed = self.state is EnemyState.DEAD and self.flash.active
+        if not killed:
+            offset = _impact_offset(self, offset)
+        ox, oy = offset
 
         squash_x, squash_y = self.squash.current
         tell_x, tell_y = self.silhouette_scale()
         image = self.animator.render(
             self.facing,
-            flash=self.flash.active,
-            silhouette_mode=self.scene.game.silhouette_mode,
+            flash=self.flash.active and not killed,
+            silhouette_mode=self.scene.game.silhouette_mode and not killed,
+            tint_colour=palette.role("enemy_tell") if killed else None,
+            tint_strength=1.0 if killed else 0.0,
         )
         if image is None:
             draw_enemy(self, surface, offset)

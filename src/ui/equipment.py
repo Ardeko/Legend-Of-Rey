@@ -31,6 +31,21 @@ onu goruyor - kimse ilerlemesini kaybetmiyor.
 `weapon_choice.py` ile ayni kural: hasar/kare/itis degerleri `config.py`'nin
 zincir tablolarindan **okunuyor**. Iki ekran ayni sayiyi iki yerde
 yazsaydi biri denge gecisinde geride kalirdi.
+
+## 17.12.2026 - yeniden
+
+Arda: *"silah secme ekranini guzel bir menuye koy, tab bossa tab olur"*.
+Tab oyunda bu ekrani zaten aciyordu (`play.py`); artik **kapatiyor da** -
+ayni tusla acilip kapanmayan bir envanter el aliskanligini bozar.
+
+Cizim `equipment_view.py`'ye tasindi (dukkanin `shop.py` ayrimi): ikonlu
+liste, karakterin secili silahla zincirini savurdugu canli onizleme,
+zincir tablosundan cubuklar, sarf seridi.
+
+Girdi `update()`'te okunuyor. Eskiden yalnizca `KEYDOWN` olayinda
+okunuyordu ve **kol (gamepad) bu ekranda hic calismiyordu** - uc girdi
+yontemi esit (`CLAUDE.md` 9). Fare: ustune gelince secer, tiklayinca
+kusandirir, sarf kutusuna tiklayinca onu secer, panel disi kapatir.
 """
 from __future__ import annotations
 
@@ -38,37 +53,21 @@ import pygame
 
 from src.art import palette
 from src.combat import weapons
-from src.systems import consumables
-from src.config import INTERNAL_HEIGHT, INTERNAL_WIDTH
+from src.config import EQUIP_FLASH_FRAMES, EQUIP_OPEN_FRAMES, EQUIP_OPEN_SLIDE
 from src.core.input import Action
 from src.core.scene import Scene
-from src.ui import text, widgets
-from src.ui.font_data import GLYPH_HEIGHT
-from src.ui.i18n import t
+from src.systems import consumables
+from src.ui import equipment_view as view
+from src.ui import widgets
 
-# Panel genisligi sayi satirina gore: 5px font + tracking ~= 6px/karakter,
-# yani 304px ~= 50 karakter. Ilk surum 236'ydi ve satir panelden tasip
-# ekranin disina cikiyordu.
-PANEL_WIDTH = 304
-ROW_HEIGHT = 34
-HEADER_Y = 22
-LIST_TOP = 58
-ROW_STEP = GLYPH_HEIGHT + 3
-
-# Silah adlarinin dil anahtarlari **duz dize**. f-string ile kurulani
-# `tests/test_lang.py` goremiyor - bu tuzaga proje bes kereden fazla dustu.
-LABEL_KEYS = {
-    weapons.FISTS: "weapon.fists",
-    weapons.SWORD: "weapon.sword",
-    weapons.DAGGER: "weapon.dagger",
-    weapons.AXE: "weapon.axe",
-    weapons.WHISPER: "weapon.whisper",
-    weapons.SPEAR: "weapon.spear",
-    weapons.SICKLE: "weapon.sickle",
-}
 # Gosterim sirasi - zincir uzunluguna gore degil, kazanma sirasina gore.
 ORDER = (weapons.FISTS, weapons.SWORD, weapons.DAGGER, weapons.AXE,
          weapons.WHISPER, weapons.SPEAR, weapons.SICKLE)
+# Eski adlar - baska modullerin okudugu tek kaynak `equipment_view`.
+LABEL_KEYS = view.LABEL_KEYS
+# Arka plan: bulanik oyun + koyu ortu (duraklatma menusuyle ayni olcu).
+BLUR = 4
+VEIL_ALPHA = 170
 
 
 def owned(save_data) -> list[str]:
@@ -112,23 +111,15 @@ def grant(save_data, key: str) -> None:
     save_data.owned_weapons = current
 
 
-def _stats(key: str) -> str:
-    """Tek satirlik ozet - hepsi zincir tablosundan okunuyor.
-
-    `weapon_choice.py` ayni sayilari **alt alta** gosteriyor cunku orada
-    bir KARAR veriliyor ve karsilastirma yavas okunmali. Burada karar
-    zaten verilmis; ekranin isi hatirlatmak, o yuzden tek satir ve kisa
-    etiketler.
-    """
-    chain = weapons.get(key).chain
-    last = chain[-1]
-    budget = last.windup + last.active + last.recovery
-    return t("equipment.stat_line", hits=len(chain), damage=last.damage,
-             frames=budget, knockback=f"{last.knockback:.1f}")
+def character_of(save_data, player) -> str:
+    """Onizlemenin govdesi: canli oyuncu varsa onunki, yoksa kayittaki."""
+    stats = getattr(player, "stats", None)
+    name = getattr(stats, "sprite_name", "") if stats is not None else ""
+    return name or getattr(save_data, "character", "rey") or "rey"
 
 
 class EquipmentScene(Scene):
-    """Silah degistirme bindirmesi. Duraklatma menusunden aciliyor."""
+    """Silah degistirme bindirmesi. Oyunda Tab, duraklatmada EKIPMAN."""
 
     blocks_update = True
     blocks_draw = False
@@ -136,21 +127,35 @@ class EquipmentScene(Scene):
     def on_enter(self, save_data=None, player=None, **kwargs: object) -> None:
         self.save_data = save_data
         self.player = player
+        self.character = character_of(save_data, player)
         self.items = owned(save_data)
         equipped = getattr(save_data, "weapon", weapons.FISTS)
         self.index = (self.items.index(equipped)
                       if equipped in self.items else 0)
         self.frames = 0
+        self.flash = 0
         self._blurred: pygame.Surface | None = None
+        # Onizlemeler bir kez kuruluyor, secim degisince yeniden degil
+        # (`CLAUDE.md` 4: her karede uretme).
+        self._previews: dict[str, view.WeaponPreview] = {}
 
     # --- Girdi --------------------------------------------------------------
-    def handle_event(self, event: pygame.event.Event) -> None:
-        if event.type != pygame.KEYDOWN:
+    def update(self) -> None:
+        self.frames += 1
+        self.flash = max(0, self.flash - 1)
+        preview = self.preview()
+        if preview is not None:
+            preview.update()
+        if self.frames == 1:
+            # **Acan basis bu karede okunmuyor.** Sahne yigini itilen
+            # ekrani AYNI karede guncelliyor; Tab ile acilan ekran ayni
+            # Tab'i "kapat" diye okuyup aninda kapaniyordu, duraklatmadan
+            # Enter ile girince de ilk silahi istemeden kusandiriyordu.
             return
         inp = self.game.input
-        if inp.pressed(Action.CANCEL) or inp.pressed(Action.PAUSE):
-            self.game.play_sound("ui_back")
-            self.scenes.pop()
+        if (inp.pressed(Action.CANCEL) or inp.pressed(Action.PAUSE)
+                or inp.pressed(Action.NEXT_TAB)):
+            self._close()
         elif inp.pressed(Action.UP):
             self._move(-1)
         elif inp.pressed(Action.DOWN):
@@ -163,11 +168,43 @@ class EquipmentScene(Scene):
         elif inp.pressed(Action.CONFIRM):
             self._equip()
 
+    def handle_event(self, event: pygame.event.Event) -> None:
+        """Fare - klavye ve kol `update()`'te."""
+        click = event.type == pygame.MOUSEBUTTONDOWN and event.button == 1
+        if not click and event.type != pygame.MOUSEMOTION:
+            return
+        pos = self.game.virtual_mouse_pos()
+        if pos is None:
+            return
+        rect = self.rect()
+        for index in range(len(self.items)):
+            if view.row_rect(rect, index).collidepoint(pos):
+                self._select(index)
+                if click:
+                    self._equip()
+                return
+        if not click:
+            return
+        for index, key in enumerate(consumables.carried(self.save_data)):
+            if view.ammo_slot(rect, index).collidepoint(pos):
+                self._pick_consumable(key)
+                return
+        if not rect.collidepoint(pos):
+            self._close()
+
+    def _close(self) -> None:
+        self.game.play_sound("ui_back")
+        self.scenes.pop()
+
+    def _select(self, index: int) -> None:
+        if index != self.index:
+            self.index = index
+            self.game.play_sound("ui_tick")
+
     def _move(self, direction: int) -> None:
         if len(self.items) < 2:
             return
-        self.index = (self.index + direction) % len(self.items)
-        self.game.play_sound("ui_tick")
+        self._select((self.index + direction) % len(self.items))
 
     def _equip(self) -> None:
         """Secili silahi kusandirir.
@@ -184,119 +221,75 @@ class EquipmentScene(Scene):
             self.save_data.weapon = key
             # **Diske yaz.** Bir donem yalnizca bellekte tutuluyordu:
             # oyuncu silahini degistirip oynamaya devam ediyor, oyunu
-            # kapatinca degisiklik yok oluyordu. `write_save` yalnizca
-            # yeni oyunda, olumde ve duraklat menusunun "ANA MENU"sunde
-            # cagriliyordu - yani silah degisimi ancak oyuncu hemen
-            # ardindan menuye donerse kayda geciyordu.
-            # (Arda, 08.09.2026: *"hancer balta falan hafizada
-            # kalmiyor"*.)
+            # kapatinca degisiklik yok oluyordu. (Arda, 08.09.2026:
+            # *"hancer balta falan hafizada kalmiyor"*.)
             from src.systems.save import write_save
             write_save(self.save_data)
         if self.player is not None:
             self.player.equip_weapon(key)
+        self.flash = EQUIP_FLASH_FRAMES
+        # Kusaninca onizleme bastan: ilk savurus yeni silahla hemen gorunsun.
+        preview = self.preview()
+        if preview is not None:
+            preview.restart(1)
         self.game.play_sound("ui_confirm")
 
-    def update(self) -> None:
-        self.frames += 1
-
-    # --- Cizim --------------------------------------------------------------
-    def draw(self, surface: pygame.Surface) -> None:
-        if self._blurred is None:
-            self._blurred = widgets.blur(surface, 4)
-        surface.blit(self._blurred, (0, 0))
-        veil = pygame.Surface((INTERNAL_WIDTH, INTERNAL_HEIGHT),
-                              pygame.SRCALPHA)
-        veil.fill((*palette.color("void"), 170))
-        surface.blit(veil, (0, 0))
-
-        text.draw(surface, t("equipment.heading"), INTERNAL_WIDTH // 2,
-                  HEADER_Y, palette.color("bone"), align="center",
-                  outline=True, tracking=2)
-
-        left = INTERNAL_WIDTH // 2 - PANEL_WIDTH // 2
-        equipped = getattr(self.save_data, "weapon", "")
-
-        for row, key in enumerate(self.items):
-            y = LIST_TOP + row * ROW_HEIGHT
-            # Yukseklik iki satiri da ICINE almali: ad (y+4) + sayilar
-            # (y+17) + glif 11 = 28. Ilk surumde 28'di ve cerceve tam
-            # sayi satirinin ortasindan geciyordu.
-            rect = pygame.Rect(left, y - 4, PANEL_WIDTH, ROW_HEIGHT - 2)
-            selected = row == self.index
-            is_on = key == equipped
-
-            widgets.panel(surface, rect, alpha=215 if selected else 150)
-            if selected:
-                pygame.draw.rect(surface, palette.color("gold"), rect, 1)
-
-            # Kusanili olan UC kanaldan belli oluyor: yazi, isaret ve
-            # renk (`CLAUDE.md` 10 - yalnizca renk yeterli degil).
-            name = t(LABEL_KEYS.get(key, "weapon.fists"))
-            colour = palette.color("gold" if is_on else
-                                   ("bone" if selected else "stone_light"))
-            text.draw(surface, name, rect.x + 10, rect.y + 4, colour)
-            if is_on:
-                text.draw(surface, t("equipment.equipped"),
-                          rect.right - 10, rect.y + 4,
-                          palette.color("gold"), align="right")
-
-            # Sayilar tek satirda, kucuk - hatirlatma, karsilastirma degil.
-            text.draw(surface, _stats(key), rect.x + 10,
-                      rect.y + 17, palette.color("stone"))
-
-        rows = len(self.items) + len(consumables.carried(self.save_data))
-        self._draw_consumables(surface, left)
-
-        # Alt ipucu en sonda ve listenin ALTINDA: sarf bolmesi
-        # eklenince sabit konum listenin uzerine biniyordu.
-        hint_y = LIST_TOP + rows * ROW_HEIGHT + 22
-        text.draw(surface, t("equipment.hint"), INTERNAL_WIDTH // 2,
-                  min(hint_y, INTERNAL_HEIGHT - 12),
-                  palette.color("stone_light"), align="center")
-
-    def _draw_consumables(self, surface: pygame.Surface, left: int) -> None:
-        """Sarf malzemeleri - silahlarin ALTINDA, ayri baslikla.
-
-        Ayni listeye karistirilmadi: silah kusanilan bir sey, sarf
-        malzemesi tukenen bir sey. Ayni listede yan yana durunca oyuncu
-        "okla mi dovusecegim" diye okuyor - oysa ok kilicin yerine
-        gecmiyor, kilicin ulasamadigi yeri vuruyor.
-
-        **Hicbiri yoksa baslik da cizilmiyor** (`CLAUDE.md` 9, asamali
-        aciga cikarma): Bolum 3'ten once satin alinacak bir sey yok ve
-        oyuncunun bos bir bolme gormesi gereksiz.
-        """
-        have = consumables.carried(self.save_data)
-        if not have:
-            return
-        y = LIST_TOP + len(self.items) * ROW_HEIGHT + 6
-        text.draw(surface, t("equipment.ammo_heading"), left + 2, y,
-                  palette.role("ui_text_dim"))
-        chosen = consumables.selected(self.save_data)
-        y += 13
-        for key in have:
-            item = consumables.get(key)
-            if item is None:
-                continue
-            on = key == chosen
-            colour = palette.color("gold" if on else "stone_light")
-            mark = "▸ " if on else "  "
-            amount = consumables.count(self.save_data, key)
-            text.draw(surface, f"{mark}{t(item.label_key)}  x{amount}",
-                      left + 2, y, colour)
-            y += 12
-
     def _cycle_consumable(self) -> None:
-        """Secili malzemeyi degistir. Elde tek cesit varsa reddediyor.
-
-        Reddedilen bir giris sessizce gecmiyor - `_equip` ile ayni
-        gerekce.
-        """
+        """Secili malzemeyi degistir. Elde tek cesit varsa reddediyor."""
         if len(consumables.carried(self.save_data)) < 2:
             self.game.play_sound("ui_deny")
             return
         consumables.select_next(self.save_data)
+        self._save_consumable()
+
+    def _pick_consumable(self, key: str) -> None:
+        if consumables.selected(self.save_data) == key:
+            return
+        consumables.select(self.save_data, key)
+        self._save_consumable()
+
+    def _save_consumable(self) -> None:
         self.game.play_sound("ui_tick")
-        from src.systems.save import write_save
         if self.save_data is not None:
+            from src.systems.save import write_save
             write_save(self.save_data)
+
+    # --- Durum --------------------------------------------------------------
+    def preview(self) -> view.WeaponPreview | None:
+        if not self.items:
+            return None
+        key = self.items[self.index]
+        if key not in self._previews:
+            self._previews[key] = view.WeaponPreview(self.character, key)
+        return self._previews[key]
+
+    def rect(self) -> pygame.Rect:
+        """Panel - acilista kisa bir kayma (`CLAUDE.md` 9: <= 12 kare)."""
+        left = max(0, EQUIP_OPEN_FRAMES - self.frames)
+        slide = round(EQUIP_OPEN_SLIDE * (left / EQUIP_OPEN_FRAMES) ** 2)
+        return view.panel_rect(len(self.items),
+                               bool(consumables.carried(self.save_data)), slide)
+
+    def _total(self) -> int:
+        """Bu karakterin kusanabilecegi silah sayisi (ozel silahlar dahil)."""
+        return sum(1 for key in ORDER if weapons.usable_by(key, self.character))
+
+    def _label(self, action: Action) -> str:
+        return self.game.input.binding_label(action) or "?"
+
+    # --- Cizim --------------------------------------------------------------
+    def draw(self, surface: pygame.Surface) -> None:
+        if self._blurred is None:
+            self._blurred = widgets.blur(surface, BLUR)
+            veil = pygame.Surface(surface.get_size()).convert()
+            veil.fill(palette.color("void"))
+            veil.set_alpha(VEIL_ALPHA)
+            self._blurred.blit(veil, (0, 0))
+        surface.blit(self._blurred, (0, 0))
+        view.draw(surface, view.View(
+            rect=self.rect(), items=self.items, index=self.index,
+            equipped=getattr(self.save_data, "weapon", ""),
+            total=self._total(), preview=self.preview(),
+            save_data=self.save_data,
+            equip_label=self._label(Action.CONFIRM),
+            close_label=self._label(Action.NEXT_TAB), flash=self.flash))

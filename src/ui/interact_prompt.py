@@ -47,7 +47,7 @@ import pygame
 
 from src.art import palette
 from src.core.input import Action
-from src.ui import text
+from src.ui import keycap, text, ui_scale
 from src.ui.i18n import t
 
 # Belirme/sonme hizi (kare basina alfa). 6 karede tam gorunur: aninda
@@ -87,7 +87,7 @@ class InteractPrompts:
         self._prompts: dict[str, _Prompt] = {}
         # (etiket, fiil) -> hazir yuzey. Her kare metin uretmek yerine
         # (CLAUDE.md 4: her karede yeniden uretme).
-        self._cache: dict[tuple[str, str, bool, bool], pygame.Surface] = {}
+        self._cache: dict[tuple[str, str, bool, bool, int], pygame.Surface] = {}
 
     # --- Sahne tarafi -------------------------------------------------------
     def begin_frame(self) -> None:
@@ -136,7 +136,9 @@ class InteractPrompts:
 
     # --- Cizim --------------------------------------------------------------
     def draw(self, surface: pygame.Surface, offset: tuple[int, int],
-             input_state, frame: int) -> None:
+             input_state, frame: int, scale: int = 1) -> None:
+        """`scale`: arayuz boyutu (`ui_scale`). Buyukte kapak 2x ve oku
+        yine nesnenin ustunde - buyume yukari dogru."""
         if not self._prompts:
             return
         ox, oy = offset
@@ -145,17 +147,16 @@ class InteractPrompts:
                 continue
             label = _label(input_state, prompt.action)
             pressed = prompt.pressed_frames > 0
-            cap_w = _cap_width(label)
+            cap_w = _cap_width(label) * scale
             anchor = int(prompt.x) - ox
-            image = self._image(label, prompt.verb_key, pressed, False)
+            image = self._image(label, prompt.verb_key, pressed, False, scale)
             x = anchor - cap_w // 2
             if x + image.get_width() > surface.get_width() - 2:
                 # Ekranin sag kenarinda fiil kapagin SOLUNA geciyor -
                 # kapak (ve oku) nesnenin ustunde kalmali, kaydirilamaz.
-                image = self._image(label, prompt.verb_key, pressed, True)
-                x = anchor + cap_w // 2 - image.get_width()
-                if cap_w % 2:
-                    x += 1
+                image = self._image(label, prompt.verb_key, pressed, True,
+                                    scale)
+                x = anchor - cap_w // 2 - (image.get_width() - cap_w)
             # Salinim 8 FPS adimli ve tam sayi - piksel art titremesin.
             step = (frame // 8) * 8
             bob = round(math.sin(step / BOB_PERIOD * math.tau) * BOB_AMPLITUDE)
@@ -169,16 +170,17 @@ class InteractPrompts:
             surface.blit(image, (x, y))
             if prompt.hold is not None:
                 _draw_hold(surface, anchor - cap_w // 2,
-                           y + image.get_height() + 1,
-                           cap_w, prompt.hold, prompt.alpha)
+                           y + image.get_height() + scale,
+                           cap_w, prompt.hold, prompt.alpha, scale)
 
     def _image(self, label: str, verb_key: str, pressed: bool,
-               verb_left: bool) -> pygame.Surface:
-        cache_key = (label, verb_key, pressed, verb_left)
+               verb_left: bool, scale: int = 1) -> pygame.Surface:
+        cache_key = (label, verb_key, pressed, verb_left, scale)
         image = self._cache.get(cache_key)
         if image is None:
-            image = _render(label, t(verb_key) if verb_key else "", pressed,
-                            verb_left)
+            image = ui_scale.enlarge(
+                _render(label, t(verb_key) if verb_key else "", pressed,
+                        verb_left), scale)
             if len(self._cache) > 64:
                 self._cache.clear()
             self._cache[cache_key] = image
@@ -229,16 +231,21 @@ def _render_cap(label: str, pressed: bool, cap_w: int,
     edge = palette.color("stone_light")
     face = palette.color("ink")
     rim = palette.color("stone_darkest")
-    # Derinlik seridi (tusun yani) - kapagin altinda.
-    image.fill(rim, (1, face_y + CAP_HEIGHT - 1, cap_w - 2, depth + 1))
-    # Kenar: koseleri kirpik, yuvarlak tus hissi.
-    image.fill(edge, (1, face_y, cap_w - 2, CAP_HEIGHT))
-    image.fill(edge, (0, face_y + 1, cap_w, CAP_HEIGHT - 2))
-    image.fill(face, (1, face_y + 1, cap_w - 2, CAP_HEIGHT - 2))
-    # Sol-ust isik kurali: ust kenarda tek piksellik parlama.
-    image.fill(palette.color("stone"), (2, face_y + 1, cap_w - 4, 1))
-    text.draw(image, label, cap_w // 2, face_y + 2, align="center",
-              color=palette.role("ui_text_bright"))
+    if keycap.is_face(label):
+        # Kol yuz dugmesi: yuvarlak, kendi renginde (`src/ui/keycap.py`).
+        keycap.draw_face(image, label, (cap_w - CAP_HEIGHT) // 2, face_y,
+                         CAP_HEIGHT, depth)
+    else:
+        # Derinlik seridi (tusun yani) - kapagin altinda.
+        image.fill(rim, (1, face_y + CAP_HEIGHT - 1, cap_w - 2, depth + 1))
+        # Kenar: koseleri kirpik, yuvarlak tus hissi.
+        image.fill(edge, (1, face_y, cap_w - 2, CAP_HEIGHT))
+        image.fill(edge, (0, face_y + 1, cap_w, CAP_HEIGHT - 2))
+        image.fill(face, (1, face_y + 1, cap_w - 2, CAP_HEIGHT - 2))
+        # Sol-ust isik kurali: ust kenarda tek piksellik parlama.
+        image.fill(palette.color("stone"), (2, face_y + 1, cap_w - 4, 1))
+        text.draw(image, label, cap_w // 2, face_y + 2, align="center",
+                  color=palette.role("ui_text_bright"))
 
     # Nesneyi gosteren ok - kapagin ortasindan asagi.
     tip_y = CAP_HEIGHT + CAP_DEPTH + POINTER_SIZE
@@ -250,13 +257,14 @@ def _render_cap(label: str, pressed: bool, cap_w: int,
 
 
 def _draw_hold(surface: pygame.Surface, x: int, y: int, width: int,
-               progress: float, alpha: float) -> None:
+               progress: float, alpha: float, scale: int = 1) -> None:
     """Basili tutma ilerlemesi - kapagin hemen altinda ince bir cubuk."""
-    bar = pygame.Surface((width, 3), pygame.SRCALPHA)
+    bar = pygame.Surface((width // scale, 3), pygame.SRCALPHA)
     bar.fill(palette.color("ink"))
-    fill = int((width - 2) * max(0.0, min(1.0, progress)))
+    fill = int((width // scale - 2) * max(0.0, min(1.0, progress)))
     if fill > 0:
         bar.fill(palette.color("gold"), (1, 1, fill, 1))
+    bar = ui_scale.enlarge(bar, scale)
     if alpha < 1.0:
         bar.set_alpha(int(255 * alpha))
     surface.blit(bar, (x, y))

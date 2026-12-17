@@ -113,6 +113,9 @@ REBINDABLE: tuple[Binding, ...] = (
     Binding(Action.COMPANION_WAIT, "controls.companion_wait"),
     Binding(Action.SWITCH, "controls.switch"),
     Binding(Action.RESONATE, "controls.resonate"),
+    # FIRLAT 16.12.2026'ya kadar listede yoktu: R'ye cakiliydi ve kolda
+    # hic dugmesi yoktu - kolla oynayan ok/bomba ATAMIYORDU.
+    Binding(Action.THROW, "controls.throw"),
     Binding(Action.PAUSE, "controls.pause"),
 )
 

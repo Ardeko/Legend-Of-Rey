@@ -40,6 +40,16 @@ BRIGHTNESS_MAX: Final[float] = 1.25
 BRIGHTNESS_STEP: Final[float] = 0.05
 BRIGHTNESS_DEFAULT: Final[float] = 1.0
 
+# GPU sunumu. Gauss yarıçapı ve standart sapma yarım çözünürlükte.
+GPU_GL_VERSION: Final[tuple[int, int]] = (3, 3)
+GPU_BLOOM_THRESHOLD: Final[float] = 0.5
+GPU_BLOOM_RADIUS: Final[int] = 5
+GPU_BLOOM_SIGMA: Final[float] = 2.0
+GPU_CRT_DIM: Final[float] = 0.12
+GPU_PULSE_FRAMES: Final[int] = 10
+GPU_PULSE_FINISHER: Final[float] = 0.35
+GPU_PULSE_KILL: Final[float] = 0.5
+
 
 # =============================================================================
 # OYUNCU AFFI  (docs/dovus-sistemi.md 7 - oyuncuya asla soylenmez)
@@ -290,6 +300,16 @@ SHAKE_BOSS_ROTATION: Final[float] = 0.8      # derece
 # GAME FEEL - FLAS, SQUASH & STRETCH   (docs/derinlestirme.md 1.5)
 # =============================================================================
 HIT_FLASH_FRAMES: Final[int] = 2        # Hedef tamamen beyaz
+# Vurus hissi V1/V3/V6 (docs/plan-gorsel-his.md §4) - hitstop'a dokunmadan.
+IMPACT_MARK_ARC_DEGREES: Final[int] = 110   # Yonlu hilalin acikligi
+FINISHER_PUNCH: Final[tuple[int, ...]] = (3, 2, 1, 1)  # Kamera itisi (px/kare)
+HURT_PULSE_FRAMES: Final[int] = 6       # Hasar kenar nabzi suresi
+HURT_PULSE_WIDTH: Final[int] = 14       # Kenar seridi genisligi (px)
+HURT_PULSE_ALPHA: Final[int] = 150      # En yogun anda seridin opakligi
+# Nefes buhari (plan-gorsel-his G5): soguk bolumlerde dururken.
+BREATH_CHAPTERS: Final[tuple[int, ...]] = (7, 10, 11, 15)
+BREATH_PERIOD: Final[int] = 96          # Iki nefes arasi (kare)
+BREATH_MOUTH_DROP: Final[int] = 6       # Govde ustunden agiz yuksekligi (px)
 
 SQUASH_JUMP: Final[tuple[float, float]] = (0.85, 1.15)      # (yatay, dikey)
 SQUASH_JUMP_FRAMES: Final[int] = 3
@@ -454,6 +474,32 @@ ECHO_VIGNETTE_STRENGTH: Final[float] = 0.55   # Aktifken ekran kenari kararmasi
 ECHO_DAMAGE_TAKEN_MULTIPLIER: Final[float] = 1.25   # Aktifken savunma duser
 ECHO_MUFFLE_VOLUME: Final[float] = 0.55       # Sesler boguklasir
 
+# --- Yanki 2.0: dovuste bilgi (11.12.2026) ----------------------------------
+# Arda: "su an Yanki cok kullanisli degil." Olculdu: 480 piksellik ekranda
+# 260 piksellik gorus, zaten gorunen dusmanlari gosteriyordu; bedel (hasar
+# x1.25) dovuste aninda hissediliyor, kazanc hicbir sey. gdd.md 3: "Rey
+# bilgiyle avantaj kurar." Iki kazanc eklendi, ikisi de bedelin ICINDE:
+#
+#   ONSEZI  - Yanki acikken tell'deki dusmanin VURACAGI YER gorunur.
+#   YANKI ANI - Yanki acikken bir vurusun icinden kacinmak dunyayi yavaslatir,
+#               saldirani ACIK birakir, bir kacinma sarji geri verir.
+#
+# Baglayici dovus degerlerine (CLAUDE.md 7) dokunulmadi: tell, hitstop,
+# kacinma ve karsi vurus pencereleri ayni. Yavaslama yalniz DUSMAN
+# guncellemesini seyreltiyor; oyuncunun kare sayaclari ayni hizda.
+ECHO_FORESIGHT_MIN_STRENGTH: Final[float] = 0.5   # Egri bunun altindaysa yok
+ECHO_FORESIGHT_MURKY_DELAY: Final[float] = 0.4    # Bulanik: tell'in %40'indan sonra
+ECHO_FORESIGHT_MURKY_RANGE: Final[float] = 140.0  # Bulanik: yalniz yakin (px)
+ECHO_MOMENT_FRAMES_CLEAR: Final[int] = 40         # Berrak: yavas dunya suresi
+ECHO_MOMENT_FRAMES_MURKY: Final[int] = 20         # Bulanik: yarisi
+ECHO_MOMENT_SLOW_STEP: Final[int] = 2             # Dusman her 2 karede 1 guncellenir
+ECHO_MOMENT_COOLDOWN_FRAMES: Final[int] = 90      # Art arda zincirlenemesin
+ECHO_EXPOSE_FRAMES: Final[int] = 90               # Saldiran bu kadar ACIK kalir
+ECHO_EXPOSE_SCALE: Final[float] = 1.5             # Acik dusmana vurus carpani
+# Yalan yakalama: yalanin gosterdigi yone bu kadar yuruyen ve kolyenin
+# TERSINI gosterdigini goren oyuncu yalani curutmus sayilir (korku.md 4.1).
+LIE_EXPOSE_DISTANCE: Final[float] = 96.0
+
 
 # =============================================================================
 # EKONOMI   (docs/ekonomi-uretim.md 1)
@@ -470,6 +516,20 @@ GOLD_CHEST_SECRET_MIN: Final[int] = 60
 GOLD_CHEST_SECRET_MAX: Final[int] = 100
 
 DEATH_GOLD_LOSS_RATIO: Final[float] = 0.30   # Olunce dusen, yerde kalir
+GOLD_CACHE_PICKUP_RADIUS: Final[float] = 14.0  # Yigina bu kadar yaklasinca alinir
+GOLD_CACHE_GLINT_PERIOD: Final[int] = 70       # Yigin parilti araligi (kare)
+
+# Dusen sikkeler (`src/world/coins.py`, 11.12.2026). Sacilir, asili kalir,
+# sonra oyuncuya akar - yerden tek tek toplamak dovusun ritmini bozardi.
+COIN_POP_SPEED_X: Final[float] = 1.2       # Yelpaze genisligi (px/kare)
+COIN_POP_SPEED_Y: Final[float] = 2.6       # Yukari firlama (px/kare)
+COIN_GRAVITY: Final[float] = 0.18
+COIN_HOME_DELAY: Final[int] = 22           # Miknatis baslamadan once (kare)
+COIN_HOME_ACCEL: Final[float] = 0.55
+COIN_HOME_MAX_SPEED: Final[float] = 7.0
+COIN_COLLECT_RADIUS: Final[float] = 10.0
+COIN_MAX_PER_DROP: Final[int] = 5          # Bir olumden en fazla sikke
+COIN_MAX_ALIVE: Final[int] = 60            # Ekranda en fazla (parcacik butcesi)
 
 
 # =============================================================================
@@ -515,6 +575,7 @@ LEGACY_CANDLE_REFUND: Final[int] = 200
 # --- ESKI KALKAN (tek kullanimlik, docs/plan-kalkan.md) ------------------------
 # Uzerindeyken seni vuracak ILK darbeyi karsilayip kiriliyor. Tusu yok;
 # almak bir karar, harcamak kendiliginden.
+ECHO_REPAIR_PRICE: Final[int] = 120     # ekonomi §1 "Yanki onarimi (acil)"
 SHIELD_PRICE: Final[int] = 60           # bir bolum gelirinin ~dortte biri
 SHIELD_MAX_CARRY: Final[int] = 1        # iki kalkan = boss'ta iki hata hakki
 # Kirildiktan sonraki dokunulmazlik. Cok vuruslu saldirida (zincir,
@@ -1445,3 +1506,163 @@ CRY_DELAY_FRAMES: Final[int] = 24
 NOISE_CRY: Final[float] = 5.0
 NOISE_HUNT: Final[float] = 0.32
 HUNT_NOISE_EVERY: Final[int] = 36
+
+# --- Animasyon (Codex B) ---
+RUN_START_POSES: Final[int] = 4
+ENEMY_IDLE_POSES: Final[int] = 12
+ENEMY_WALK_POSES: Final[int] = 16
+ENEMY_TELL_POSES: Final[int] = 7
+ENEMY_WALK_THRESHOLD: Final[float] = 0.08
+HIT_HANG_FRAMES: Final[int] = 2
+HIT_SLIDE_FRAMES: Final[int] = 6
+HIT_OFFSET_LIMIT: Final[int] = 6   # Çizim gövdeden en çok bu kadar ayrılır.
+LAND_SWAY_FRAMES: Final[int] = 3
+NPC_SWAY_TARGET: Final[float] = 0.85
+HOOD_SWAY_PX: Final[float] = 1.4
+
+
+# --- Magaza cesitliligi (Codex A) ---
+# Ekonomi §1: tılsım 300–1200 altın. Aynı parça her durakta aynı fiyatta.
+QUIVER_PRICE: Final[int] = 300
+FIRST_SPARK_PRICE: Final[int] = 400
+KESTREL_PRICE: Final[int] = 500
+IRON_KNOT_PRICE: Final[int] = 600
+FAINT_ECHO_PRICE: Final[int] = 650
+LAST_EMBER_PRICE: Final[int] = 800
+
+QUIVER_EXTRA_ARROWS: Final[int] = 3
+FIRST_SPARK_BONUS: Final[float] = 0.15
+KESTREL_BONUS: Final[float] = 0.15
+IRON_KNOT_BONUS: Final[float] = 0.10
+FAINT_ECHO_BONUS: Final[float] = 0.15
+LAST_EMBER_BONUS: Final[float] = 0.20
+LAST_EMBER_HEALTH_RATIO: Final[float] = 0.25
+
+# 16.12.2026 - tezgah yeniden: solda bekci portresi (64x96), satirlarda
+# 16 px ikon, altta 32 px ikonlu aciklama seridi. Aciklama satirlarin
+# icinden seride tasindi; satirlar esit boyda, sayfa basina 6 teklif.
+SHOP_WIDTH: Final[int] = 320
+SHOP_ROW: Final[int] = 18
+SHOP_TOP: Final[int] = 56  # Üstteki satın alma bildirimini (y=42) açıkta bırak.
+SHOP_HEADER: Final[int] = 22
+SHOP_FOOTER: Final[int] = 17
+SHOP_DETAIL: Final[int] = 46        # 32 px ikon + ad + 2 satir aciklama
+SHOP_PORTRAIT_COLUMN: Final[int] = 74
+SHOP_BOTTOM_MARGIN: Final[int] = 8
+SHOP_DESC_COLUMNS: Final[int] = 31
+SHOP_DESC_LINES: Final[int] = 2
+SHOP_KEY_COLUMNS: Final[int] = 14
+
+# 17.12.2026 - ekipman ekrani yeniden (Arda: *"silah secme ekranini guzel
+# bir menuye koy, tab bossa tab olur"*). Solda ikonlu liste, sagda canli
+# onizleme + zincir tablosundan okunan cubuklar, altta sarf seridi.
+EQUIP_WIDTH: Final[int] = 404
+EQUIP_HEADER: Final[int] = 20
+EQUIP_FOOTER: Final[int] = 15
+EQUIP_PAD: Final[int] = 6               # panel kenarindan icerik
+EQUIP_ROW: Final[int] = 18              # 16 px ikon + 2 bosluk
+EQUIP_LIST_WIDTH: Final[int] = 168
+EQUIP_GUTTER: Final[int] = 8
+EQUIP_STAGE_WIDTH: Final[int] = 92      # onizleme sahnesi: 48 px hucre + pay
+EQUIP_STAGE_HEIGHT: Final[int] = 52
+EQUIP_STAGE_FLOOR: Final[int] = 6       # hucre tabani sahnenin altindan
+EQUIP_DESC_COLUMNS: Final[int] = 35
+EQUIP_DESC_LINES: Final[int] = 3
+EQUIP_STAT_ROW: Final[int] = 16         # 16 px stat ikonu
+EQUIP_STAT_GAP: Final[int] = 6         # etiket | cubuk | sayi arasi
+EQUIP_STAT_BAR_HEIGHT: Final[int] = 5
+EQUIP_AMMO: Final[int] = 26             # sarf seridi (yoksa cizilmez)
+EQUIP_AMMO_SLOT: Final[int] = 46
+EQUIP_PREVIEW_REST: Final[int] = 36     # onizlemede zincirler arasi bosta
+EQUIP_OPEN_FRAMES: Final[int] = 8       # acilis kaymasi (<= 12, CLAUDE.md 9)
+EQUIP_OPEN_SLIDE: Final[int] = 10       # piksel
+EQUIP_FLASH_FRAMES: Final[int] = 10     # kusaninca sahne cercevesi
+
+# --- Gorunus secimi (src/ui/skin_select.py, Arda 17.12.2026) ---
+SKIN_HEADING_Y: Final[int] = 6
+SKIN_NAME_Y: Final[int] = 22            # karakter adi, basligin altinda
+SKIN_CARD_TOP: Final[int] = 36
+SKIN_CARD_HEIGHT: Final[int] = 136
+SKIN_CARD_MAX_WIDTH: Final[int] = 136
+SKIN_CARD_GAP: Final[int] = 12
+SKIN_CARD_MARGIN: Final[int] = 16
+SKIN_FEET_INSET: Final[int] = 10        # ayak cizgisi kartin altindan
+SKIN_SELECTED_SCALE: Final[int] = 3     # secili buyuk ve canli
+SKIN_OTHER_SCALE: Final[int] = 2        # digerleri kucuk, karanlik, durgun
+SKIN_LABEL_GAP: Final[int] = 4          # kart ile ad arasi
+SKIN_NOTE_Y: Final[int] = 198
+SKIN_LATER_Y: Final[int] = 214
+SKIN_IDLE_LOOPS: Final[int] = 2             # vitrin: bosta dongu sayisi
+SKIN_RUN_LOOPS: Final[int] = 2              # vitrin: kosu dongu sayisi
+
+# --- Kural tilsimlari (Faz 4, src/systems/charms.py) ---
+# Gorev ve kasa odulu yedi tilsim. Arda 16.12.2026'da secti. gdd §6:
+# "Tilsim bir kurali bozar" - bunlar hasar yuzdesi degil, kural.
+# Baglayici dovus degerlerine (CLAUDE.md §7) hicbiri dokunmuyor.
+CHAIN_LINK_KEEP_RATIO: Final[float] = 0.5     # Zincir Halkasi: sayac yariya
+EMBER_WRIST_COMBO: Final[int] = 5             # Kul Bilegi: "combo 5+ yakar"
+EMBER_WRIST_FRAMES: Final[int] = 180          # yanma suresi (3 sn)
+EMBER_WRIST_TICK: Final[int] = 30             # yarim saniyede bir
+EMBER_WRIST_DAMAGE: Final[int] = 3            # toplam 18 - bir Surunen'in yarisi
+BLOOD_BOND_HEAL: Final[int] = 4               # Kan Bagi: oldurme basina can
+RETURNING_ARROW_AMOUNT: Final[int] = 1        # Donen Ok: oldurme basina ok
+STILL_WATER_FRAMES: Final[int] = 30           # Durgun Su: yavas dunya
+STILL_WATER_COOLDOWN: Final[int] = 90         # Yanki Ani ile ayni ritim
+KALACHEV_CLOAK_SIGHT_SCALE: Final[float] = 0.75   # fark edilme menzili
+RUSTED_KEY_RANGE: Final[float] = 192.0        # Pasli Anahtar: sirri duyma
+RUSTED_KEY_PERIOD: Final[int] = 80            # titreme araligi (kare)
+
+# --- Yan gorevler (Faz 4, src/systems/quests.py, src/world/quest_spots.py) ---
+HALF_MAP_BEAT_DELAY: Final[int] = 150    # Kalachev geldikten sonra isaret (2.5 sn)
+
+
+# --- Noktasal kenar isigi (G2, docs/plan-gorsel-his.md) ---------------------
+# Mesale/ates/mangal karakterin O YONE bakan kenarini aydinlatir. Guc
+# mesafeyle dusuyor (1 - d/r); bu tavan, tam dibinde bile kenari beyaza
+# yikamasin diye. Olu bolge: kaynak govdenin ortasindaysa (elde tasinan
+# mesale) yon belirsiz - kenar isigi yok.
+POINT_RIM_STRENGTH: Final[float] = 0.9
+POINT_RIM_DEADZONE: Final[float] = 4.0      # piksel, yatay
+POINT_RIM_LEVELS: Final[int] = 10           # onbellek kademesi
+POINT_RIM_FLAME_LIFT: Final[float] = 6.0    # ocak alevi tabanin ustunde
+# Gorsel menzil oynanis yaricapindan genis: tavandaki mesale zemindeki
+# karakterden ~140 px yukarida, 48 px'lik "aydinlik alan" ona hic
+# ulasmiyordu. Dikey mesafe yariya basiliyor (isik yukaridan duser,
+# kenar yandan okunur).
+POINT_RIM_VERTICAL_SQUEEZE: Final[float] = 0.5
+POINT_RIM_RADIUS_SCALE: Final[float] = 1.5   # LightState kaynaklari
+TORCH_RIM_RADIUS: Final[float] = 120.0       # duvar mesalesi
+FIRE_RIM_RADIUS: Final[float] = 80.0         # yere kurulu ocak
+
+
+# --- B11 giris huzmesi (src/world/light_shaft.py) ---------------------------
+# Golge yaratigini aydinlatan yaricap. Govde merkezi zeminden ~14 px
+# yukarida; huzme kendi sutununun iki yanindan yaratigin tamamini
+# yakalayacak kadar genis, oyuncunun yanlislikla "isikta" sayilacagi
+# kadar degil (huzmenin disina bir adim atinca yaratik yine dokunulmaz).
+CH11_SHAFT_RADIUS: Final[float] = 22.0
+CH11_SHAFT_BODY_LIFT: Final[float] = 14.0
+
+
+# --- Golge Suruklenen'in okunurlugu (16.12.2026) ----------------------------
+# Arda: *"yalnizca isiktayken hasar aliyor infosunu oyun icinde net ver"*.
+# Bos vurustan sonra basin ustundeki ici bos/cizili gunes kac kare kalir;
+# isikta govdeden yukselen dumanin araligi; isaretin bas ustu boslugu.
+SHADOW_IMMUNE_GLYPH_FRAMES: Final[int] = 90
+SHADOW_WISP_PERIOD: Final[int] = 5
+SHADOW_GLYPH_LIFT: Final[int] = 10
+
+
+# --- Gorev gunlugu (Codex) ---
+QUEST_JOURNAL_MARGIN: Final[int] = 14
+QUEST_JOURNAL_TOP: Final[int] = 34
+QUEST_JOURNAL_LIST_WIDTH: Final[int] = 198  # 16 px ikon + en uzun EN basligi + ✓
+QUEST_JOURNAL_GUTTER: Final[int] = 8
+QUEST_JOURNAL_PADDING: Final[int] = 10
+QUEST_JOURNAL_ROW_HEIGHT: Final[int] = 38
+QUEST_JOURNAL_GAP: Final[int] = 3
+QUEST_JOURNAL_BAR_HEIGHT: Final[int] = 4
+QUEST_JOURNAL_BLUR: Final[int] = 4
+QUEST_JOURNAL_VEIL: Final[int] = 170
+QUEST_JOURNAL_DIM: Final[int] = 150
+QUEST_JOURNAL_TRACKING: Final[int] = 2

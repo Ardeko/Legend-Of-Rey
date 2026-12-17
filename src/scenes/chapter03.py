@@ -26,6 +26,7 @@ import math
 
 import pygame
 
+from src.systems import secrets as secret_ledger
 from src.art import lighting, palette
 from src.config import (
     CANDLE_KEEPER_PRICE_ARROWS, CANDLE_KEEPER_PRICE_BOMB,
@@ -51,7 +52,7 @@ from src.world.pickups import Chest
 from src.world.rooms.chapter03 import (
     ARENA_DOOR_COLUMN, ARENA_EXIT_COLUMN, ARENA_EXIT_ROWS,
     BRAZIER_TILE, LEVEL, PURPLE_FLAME_TILE,
-    ROOM3_SOCKET_INDICES, ROOM_STARTS, SECRET_POCKET_ABS_COLUMNS,
+    ROOM3_SOCKET_INDICES, ROOM_STARTS, SECRETS_TOTAL, SECRET_POCKET_ABS_COLUMNS,
     SECRET_WALL_MIN_COLUMN, TORCHES, WIND_ZONES,
 )
 from src.world.tilemap import TileMap
@@ -565,8 +566,10 @@ class Chapter03Scene(PlayScene):
             return
         self.has_purple_flame = True
         self.torch = None
-        if self.echo is not None:
-            self.echo.restore()          # Bir kademe yukselir ve orada kalir
+        # Bir kademe yukselir ve orada kalir. Kanca ile: eskiden yalniz
+        # `restore()` cagriliyordu ve kademe KAYDA gecmiyordu (Faz 4 kesfi).
+        if self.echo is not None and self.echo.restore():
+            self.on_echo_tier_changed(self.echo.tier, gained=True)
         self.juice.explosion(px, py, ImpactWeight.NORMAL)
         self.particles.burst(px, py, 14, path="echo", speed=(0.4, 1.6))
         self.show_toast(t("chapter03.purple_taken"), frames=200)
@@ -588,9 +591,7 @@ class Chapter03Scene(PlayScene):
     def _open_chest(self, chest: Chest) -> None:
         if not chest.open():
             return
-        self.earned_gold += chest.gold
-        if self.save_data is not None:
-            self.save_data.gold += chest.gold
+        self.award_gold(chest.gold)
         self.particles.burst(chest.x, chest.feet_y - 8, 14, path="spark",
                              speed=(0.5, 2.0), life=(18, 34))
         self.juice.explosion(chest.x, chest.feet_y - 6, ImpactWeight.NORMAL)
@@ -630,16 +631,23 @@ class Chapter03Scene(PlayScene):
         degil. Gerekce `PlayScene.handle_event`'te."""
         return self.trading
 
+    def _offers(self) -> tuple[TradeOffer, ...]:
+        """Tezgahta bugun ne var: temel tabak (`TRADE_OFFERS` ile ayni
+        nesneler) + B3 durağina ozgu tilsim + Rey'e Yanki onarimi.
+        Tek kaynak `merchant.offers_for` - gezgin bekciyle ayni kural."""
+        return merchant.offers_for(self)
+
     def _update_trade(self) -> None:
         inp = self.game.input
-        index = shop_ui.step_index(inp, self.trade_index, len(TRADE_OFFERS))
+        offers = self._offers()
+        index = shop_ui.step_index(inp, self.trade_index, len(offers))
         if index != self.trade_index:
             self.trade_index = index
             self.game.play_sound("ui_tick")
         elif shop_ui.wants_close(inp):
             self.trading = False
         elif shop_ui.wants_buy(inp):
-            self._buy(TRADE_OFFERS[self.trade_index])
+            self._buy(offers[self.trade_index])
 
     def _buy(self, offer: TradeOffer) -> None:
         """Satin alma kurali ortak (`merchant.buy`); mesale burada.
@@ -690,9 +698,7 @@ class Chapter03Scene(PlayScene):
     def _open_arena(self) -> None:
         self.boss_defeated = True
         self.arena_sealed = False
-        self.earned_gold += CHAPTER3_BOSS_GOLD
-        if self.save_data is not None:
-            self.save_data.gold += CHAPTER3_BOSS_GOLD
+        self.award_gold_once("boss", CHAPTER3_BOSS_GOLD)
         if self.player.equip(charms.FENER):
             if (self.save_data is not None
                     and charms.FENER not in self.save_data.charms):
@@ -783,19 +789,14 @@ class Chapter03Scene(PlayScene):
             best_combo=self.player.combo.best,
             gold=self.earned_gold,
             secrets_found=1 if self.secret_found else 0,
-            secrets_total=1,
+            secrets_total=SECRETS_TOTAL,
             purple_flame_taken=self.has_purple_flame,
         )
         data = self.save_data
         if data is not None:
             data.chapter = 3
             data.chapter_name = "chapter.torch_crypt"
-            data.playtime_frames += self.frames
-            data.best_combo = max(data.best_combo, self.player.combo.best)
-            data.secrets_found += result.secrets_found
-            data.secrets_total += 1
-            if "chapter.torch_crypt" not in data.chapters_cleared:
-                data.chapters_cleared.append("chapter.torch_crypt")
+            secret_ledger.record(data, 3, result.secrets_found)
         # Bolum 4 artik var - ozet ekrani kapaninca dogrudan ona geciliyor.
         # (Onceden `on_continue` verilmiyordu ve ana menuye donuluyordu;
         # Bolum 2'nin B3'e baglanmasiyla ayni desen.)
@@ -832,7 +833,8 @@ class Chapter03Scene(PlayScene):
 
     # --- Cizim --------------------------------------------------------------------------
     def draw_background(self, surface: pygame.Surface, offset) -> None:
-        cave_backdrop.draw(surface, offset, self.game.frame, self.depth)
+        cave_backdrop.draw(surface, offset, self.game.frame, self.depth,
+                           chapter=3)
 
     def draw_foreground(self, surface: pygame.Surface, offset) -> None:
         # **En altta** ciziliyor: sekil isigin kenarinda, yari
@@ -882,7 +884,7 @@ class Chapter03Scene(PlayScene):
         her bolumde otomatik. Buradaki kopya kaldirildi cunku Bolum 6
         onu eklemeyi unutmustu ve BOSS 1'in cani hic gorunmedi."""
         if self.trading:
-            shop_ui.draw(surface, TRADE_OFFERS, self.trade_index,
+            shop_ui.draw(surface, self._offers(), self.trade_index,
                          self.save_data, "chapter03.trade_title",
                          self.game.input, self.game.frame)
 

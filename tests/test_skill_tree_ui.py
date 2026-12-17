@@ -40,6 +40,8 @@ from src.core.game import Game  # noqa: E402
 from src.scenes.combat_room import CombatRoomScene  # noqa: E402
 from src.systems import skilltree  # noqa: E402
 from src.ui.chapter_end import ChapterEndScene, ChapterResult  # noqa: E402
+from src.config import INTERNAL_HEIGHT  # noqa: E402
+from src.ui import pause as pause_ui  # noqa: E402
 from src.ui.pause import PauseScene  # noqa: E402
 from src.ui.skill_tree import FORSAKEN, OWNED, SkillTreeScene  # noqa: E402
 
@@ -137,8 +139,10 @@ def check_pause_entry(game: Game) -> None:
     check(labels.index("pause.skills") < labels.index("pause.settings"),
           "ekipmanin yaninda, ayarlardan once")
     last = pause.menu.item_rect(len(labels) - 1)
-    check(last.bottom <= 135 + 146 // 2 - 6,
-          "son oge panelin icinde kaliyor", str(last))
+    # Panel `PauseScene.draw` ile ayni hesap: ortadan 6 piksel yukari.
+    # Sabit 146 yaziliydi; GOREVLER (16.12.2026) bir satir ekleyince kirildi.
+    panel_bottom = INTERNAL_HEIGHT // 2 + pause_ui.PANEL_HEIGHT // 2 - 6
+    check(last.bottom <= panel_bottom, "son oge panelin icinde kaliyor", str(last))
     pause._open_skills()
     game.scenes._flush()
     tree = game.scenes.current

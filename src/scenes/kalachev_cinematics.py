@@ -63,9 +63,11 @@ class KalachevCinematic(StagedScene):
 
     def on_enter(self, character: str = "rey", beat: str = "meet",
                  on_complete: Callable[[], None] | None = None,
-                 **kwargs: object) -> None:
+                 paid: bool = False, **kwargs: object) -> None:
         self.character = character
         self.beat = beat
+        # Haritanin Obur Yarisi tamam: zuladaki not "Odendi" diyordu.
+        self.paid = paid
         self._on_complete = on_complete
         self._completed = False
         if beat == "sighting":
@@ -219,8 +221,11 @@ class KalachevCinematic(StagedScene):
         else:
             line = (Line("ardo", "line.ch18_ardo_kalachev") if ardo
                     else Line("rey", "line.ch18_rey_kalachev"))
-            reply = ("line.ch18_kalachev_debt" if ardo
-                     else "line.ch18_kalachev_gate")
+            if ardo and self.paid:
+                reply = "line.ch18_kalachev_debt_paid"
+            else:
+                reply = ("line.ch18_kalachev_debt" if ardo
+                         else "line.ch18_kalachev_gate")
         return {"bakisma": (line,),
                 "isim": (Line("kalachev", reply),)}
 

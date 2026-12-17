@@ -65,8 +65,11 @@ class MainMenuOptions(Menu):
                              (inset.right - 5, rect.centery)])
 
 
+SAVED_NOTICE_FRAMES = 150        # Menuye donuste "kaydedildi" yazisi
+
+
 class MainMenuScene(Scene):
-    def on_enter(self, reveal_buttons: bool = False,
+    def on_enter(self, reveal_buttons: bool = False, saved: bool = False,
                  **kwargs: object) -> None:
         # Ana menu muzigi (Azula). `MusicDirector.play` ayni baglamda
         # hicbir sey yapmiyor, yani menuye her donuste parca bastan
@@ -83,6 +86,12 @@ class MainMenuScene(Scene):
         if self.save_status == "backup":
             self.notice = "menu.restored_from_backup"
             self.notice_frames = 300
+        elif saved:
+            # CLAUDE.md 9: "Ana menuye donerken kaydedildigini ACIKCA yaz."
+            # Olum ekrani yaziyi kendi icinde ciziyordu ama ayni karede
+            # sahne degisiyordu - "Kaydedildi" hicbir zaman gorunmuyordu.
+            self.notice = "menu.progress_saved"
+            self.notice_frames = SAVED_NOTICE_FRAMES
 
         self.menu = self._build_menu()
         # Sahne kayittaki ilerlemeye gore kurulur (5 asama).
@@ -286,9 +295,12 @@ class MainMenuScene(Scene):
 
     def _draw_footer(self, surface: pygame.Surface) -> None:
         if self.notice_frames > 0:
+            # Iyi haber tehlike renginde yazilmaz: "kaydedildi" yesil,
+            # "yedekten donuldu" uyari renginde kaliyor.
+            good = self.notice == "menu.progress_saved"
+            colour = palette.color("moss_light" if good else "danger_bright")
             text.draw(surface, t(self.notice), INTERNAL_WIDTH // 2,
-                      INTERNAL_HEIGHT - 40, color=palette.color("danger_bright"),
-                      align="center")
+                      INTERNAL_HEIGHT - 40, color=colour, align="center")
         text.draw(surface, "Ardeko Studios", 6, INTERNAL_HEIGHT - 12,
                   color=palette.color("stone_dark"))
         text.draw(surface, BUILD_ID, INTERNAL_WIDTH - 6, INTERNAL_HEIGHT - 12,

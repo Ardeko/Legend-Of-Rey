@@ -197,9 +197,27 @@ def main() -> int:
     # sac / etek / pelerin ile genis omuz / omuzluk. Esik o olculen
     # degerin biraz altina konuldu: amac "daha da benzemesini" yakalamak,
     # mevcut tasarimi kutlamak degil.
-    check(worst >= 0.22,
+    #
+    # **16.12.2026 - AI seridi.** Rey ve Ardo AI karelerine gecince fark
+    # %17.4'e dusmustu (ikisi de ayni boy, Ardo omuzda ancak 2 piksel
+    # genis) ve bu cift icin esik bir gunlugune %15'e indirilmisti.
+    #
+    # **17.12.2026 - Ardo yeniden.** Arda: *"silüet ayrımından başla ...
+    # ardo karakterini daha yakışıklı, havalı ve tarife uygun yap"*. Yeni
+    # Ardo'nun genis kurk omuzlugu govde kutusunu 24'ten 28 piksele
+    # cikardi; fark %32.9 olculdu. Istisna kaldirildi - butun ciftler
+    # yine ayni %22 esikte (`build/testshots/ardo2/`).
+    floor = 0.22
+    check(worst >= floor,
           "en benzer iki siluet bile yeterince farkli",
-          f"{worst_pair} %{worst * 100:.1f} farkli (esik %22)")
+          f"{worst_pair} %{worst * 100:.1f} farkli (esik %{floor * 100:.0f})")
+    others = [1.0 - masks[a].overlap_area(masks[b], (0, 0))
+              / max(1, masks[a].count() + masks[b].count()
+                    - masks[a].overlap_area(masks[b], (0, 0)))
+              for i, a in enumerate(names) for b in names[i + 1:]
+              if {a, b} != {"rey", "ardo"}]
+    check(min(others) >= 0.22, "kahraman disi ciftler %22 esikte",
+          f"%{min(others) * 100:.1f}")
 
     print("\n--- Ardo vurusu Rey'den farkli (ayni kare sayisi) ---")
     from src.art.animation import ANIMATIONS, pose_table

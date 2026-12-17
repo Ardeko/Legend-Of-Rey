@@ -128,6 +128,9 @@ DEFAULT_GAMEPAD: dict[Action, tuple[int, ...]] = {
     # kolda sekiz dugme var ve sekizi de dolu (0-7). Bos bir dugme
     # uydurmak yerine bosluk birakiliyor - kolla oynayan oyuncu
     # Ayarlar > Tuslar'dan istedigini atayabiliyor.
+    # Sag cubuga basmak (R3) - SNEAK'in L3'u gibi bos kalan dokuzuncu
+    # dugme. 16.12.2026'ya kadar FIRLAT'in kolda karsiligi yoktu.
+    Action.THROW: (9,),
     Action.PAUSE: (7,),         # Start
     Action.CONFIRM: (0,),
     Action.CANCEL: (1,),
