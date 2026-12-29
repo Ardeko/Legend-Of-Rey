@@ -1,8 +1,8 @@
-"""Onbelleklenen tas, ahsap ve diken karolari - dort derinlik temasiyla.
+"""Onbelleklenen tas, ahsap ve diken karolari - beş taş temasıyla.
 
 Tasin sol/ust yuzu isik, sag/alt yuzu golge alir. Kenar yalnizca o
 yonde bosluk varsa cizilir; dolu duvarin her 16 pikselinde yapay bir
-karo cercevesi olusmaz. Dort tas varyanti dunya koordinatindan secilir:
+karo cercevesi olusmaz. On altı taş varyantı dunya koordinatindan secilir:
 kamera donunce doku degismez, kirilabilir duvar kendini ele vermez.
 
 Uretim yalnizca onbellek iskalamasinda yapilir. Renkler uretim aninda
@@ -30,11 +30,12 @@ B2'den B18'e ayni gri tugla vardi; asagi inmek gorsel olarak
 hissedilmiyordu. Tema bolum numarasindan (`theme_for`):
 
     zindan   B1-B6    yontulmus tugla - insan yapisi ust katlar
+    sarnıç   B5       ıslak taş, yosunlu derz, kökler
     magara   B7-B11   yuvarlak dogal tas, yosun, sarkan kok
     bazalt   B12-B15  sutunlu koyu kaya, mor derz, mor kristal
     cekirdek B16-B18  obsidyen levha, kor catlaklari, kor sarkitlari
 
-Oynanan yuzeyin (ust kenar isigi) parlakligi dort temada da AYNI -
+Oynanan yuzeyin (ust kenar isigi) parlakligi beş temada da AYNI -
 okunurluk temayla degismiyor, yalnizca doku ve sus degisiyor.
 """
 from __future__ import annotations
@@ -46,7 +47,7 @@ import pygame
 from src.art import palette
 from src.config import TILE_SIZE
 
-WALL_VARIANTS = 4
+WALL_VARIANTS = 16
 PLATFORM_VARIANTS = 2
 MAX_DEPTH = 3
 
@@ -86,6 +87,11 @@ THEMES: dict[str, Theme] = {
         "stone_darkest",
         deep=(("ink_soft", "stone_darkest"), ("ink", "ink_soft"), ("ink", "ink")),
         top_prop="rubble", hang_prop="drip", top_every=6, hang_every=7),
+    "cistern": Theme(
+        "cistern", "brick", "abyss_dark", "stone_dark", "stone",
+        "stone_darkest",
+        deep=(("ink", "stone_darkest"), ("ink", "abyss_dark"), ("void", "ink")),
+        top_prop="moss", hang_prop="roots", top_every=4, hang_every=3),
     "cavern": Theme(
         "cavern", "cobble", "ink_soft", "stone_dark", "stone",
         "ink_soft",
@@ -108,6 +114,8 @@ DEFAULT_THEME = "dungeon"
 
 def theme_for(chapter: int) -> str:
     """Bolum numarasindan tema - bkz. modul basligi."""
+    if chapter == 5:
+        return "cistern"
     if chapter >= 16:
         return "core"
     if chapter >= 12:
@@ -138,8 +146,9 @@ def _brick_course(surface: pygame.Surface, variant: int, row: int,
             pygame.draw.line(surface, palette.color(chisel),
                              (x + 2, y + 1), (x + step // 2 + 1, y + 1))
         pit_x = x + 3 + (variant + row) % max(1, step - 5)
-        pygame.draw.line(surface, palette.color(pit),
-                         (pit_x, y + 4), (pit_x + 1, y + 4))
+        if (row + variant) % 3 == 1:
+            surface.fill(palette.color(pit), (pit_x, y + 4, 2, 1))
+        surface.fill(palette.color(pit), (x + step - 2, y + 5, 2, 2))
         if chisel and (variant + row) % 3 == 0:
             pygame.draw.line(surface, palette.color(chisel),
                              (x + step - 4, y + 3), (x + step - 3, y + 3))
@@ -187,7 +196,7 @@ def _basalt(surface: pygame.Surface, variant: int, face: str, chisel: str,
     x = -((variant * 2) % 6)
     column = 0
     while x < TILE_SIZE:
-        width = 6 + (variant + column) % 2
+        width = 5 + (variant * 3 + column * 5) % 7
         lit = (column + variant) % 2 == 0
         surface.fill(palette.color(face) if lit else shade,
                      (x + 1, 0, width - 1, TILE_SIZE))
@@ -195,7 +204,7 @@ def _basalt(surface: pygame.Surface, variant: int, face: str, chisel: str,
         surface.fill(palette.color(mortar), (x + 1, joint, width - 1, 1))
         if chisel and lit:
             # Prizmanin sol yuzu isikta - sol-ust kurali.
-            surface.fill(palette.color(chisel), (x + 1, 0, 1, TILE_SIZE))
+            surface.fill(palette.color(chisel), (x + 1, joint + 1, 1, 5))
             surface.fill(palette.color(chisel), (x + 2, (joint + 1) % TILE_SIZE, 2, 1))
         surface.set_at((x + 3, (joint + 8) % TILE_SIZE), palette.color(pit))
         x += width
@@ -270,11 +279,42 @@ def _wall_edges(surface: pygame.Surface, variant: int, lit_top: bool,
 def _wall(theme: Theme, variant: int, lit_top: bool, exposed_sides: int,
           depth: int) -> pygame.Surface:
     surface = pygame.Surface((TILE_SIZE, TILE_SIZE)).convert()
-    _pattern(surface, theme, variant, depth)
+    _pattern(surface, theme, variant % 4, depth)
     if depth <= 0:
-        _surface_finish(surface, theme, variant)
-        _wall_edges(surface, variant, lit_top, exposed_sides)
+        if variant % 3:
+            _surface_finish(surface, theme, variant % 4)
+        _weather(surface, theme, variant)
+        _wall_edges(surface, variant % 4, lit_top, exposed_sides)
+        if exposed_sides & EDGE_BOTTOM:
+            for x, edge in ((0, EDGE_LEFT), (15, EDGE_RIGHT)):
+                if exposed_sides & edge:
+                    surface.fill(palette.color("ink"), (x, 14, 1, 2))
+                    surface.set_at((1 if x == 0 else 14, 15), palette.color("ink"))
     return surface
+
+
+def _weather(surface: pygame.Surface, theme: Theme, variant: int) -> None:
+    """Derzden sızan su, aşınma ve çatlaklar. Basma kenarı sonradan çizilir."""
+    x = 3 + variant * 7 % 10
+    if variant % 4 == 1:
+        points = [(x, 0), (x - 2, 4), (x, 5), (x - 3, 10)]
+        pygame.draw.lines(surface, palette.color("ink_soft"), False, points)
+        surface.fill(palette.color(theme.chisel), (x - 3, 5, 2, 1))
+    elif variant % 4 == 2:
+        surface.fill(palette.color(theme.pit), (x, 8, 3, 2))
+        surface.fill(palette.color(theme.face), (x - 2, 9, 4, 2))
+    if theme.name != "cistern":
+        return
+    for i in range(5):
+        h = 2 + (variant * 3 + i * 7) % 9
+        surface.fill(palette.color("echo_dark"), (x + i - 2, 1, 1, h))
+        if variant % 3:
+            surface.fill(palette.color("moss_dark"), (x + i - 2, 6, 1, h // 2))
+            surface.fill(palette.color("moss" if i < 3 else "moss_darkest"),
+                         (x + i - 2, 6, 1, 1))
+    surface.fill(palette.color("abyss_light"), (x - 2, 2, 2, 1))
+    if variant % 2:
+        surface.set_at((x - 2, 2), palette.color("echo"))
 
 
 def _surface_finish(surface: pygame.Surface, theme: Theme, variant: int) -> None:
@@ -399,19 +439,21 @@ class TileSet:
     """Uretilen karo yuzeylerinin onbellegi.
 
     Anahtar tema + varyant + (derinlik 0 ise) kenar bilgisi. Bir
-    bolumde tek tema var; en fazla 4 varyant x 16 kenar + 12 derin
-    yuzey + 8 sus = ~84 yuzey.
+    bölümde tek tema var. Dış yüzde 16 varyant, içeride dört desen var.
     """
 
     def __init__(self) -> None:
         self._cache: dict[tuple, pygame.Surface] = {}
+        self.generation = 0
 
     def wall(self, tx: int, ty: int, lit_top: bool,
              exposed_sides: int = 0, depth: int = 0,
              theme: str = DEFAULT_THEME) -> pygame.Surface:
-        variant = (tx * 7 + ty * 13) % WALL_VARIANTS
+        seed = (tx * 73856093) ^ (ty * 19349663)
+        variant = ((seed ^ (seed >> 13)) * 2654435761 >> 28) % WALL_VARIANTS
         depth = max(0, min(MAX_DEPTH, depth))
         if depth > 0:
+            variant %= 4
             key = ("wall", theme, variant, depth)
         else:
             exposed_sides &= _SIDE_MASK
@@ -476,3 +518,4 @@ def shared() -> TileSet:
 def clear_cache() -> None:
     """Renk korlugu/ekran bicimi degisince butun taslari yeniden uret."""
     _SHARED._cache.clear()
+    _SHARED.generation += 1

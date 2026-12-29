@@ -105,7 +105,7 @@ class SkinSelectScene(Scene):
     def on_enter(self, character: str = "rey", **kwargs: object) -> None:
         self.character = character
         self.options = skins.options(character)
-        current = self.game.settings.get(skins.SETTING_KEYS[character], skins.DEFAULT)
+        current = self.game.settings.get(skins.SETTING_KEYS[character])
         self.index = next((i for i, s in enumerate(self.options) if s.key == current), 0)
         sprite = preview_sprite(character)
         self.previews = [SkinPreview(sprite, skin) for skin in self.options]

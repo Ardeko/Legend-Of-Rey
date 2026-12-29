@@ -27,6 +27,7 @@ from src.world.vaults import VaultField
 from src.combat.attack_token import AttackTokenManager
 from src.combat.hitbox import Hitbox, HitboxManager, Team
 from src.config import (
+    MAX_PARTICLES,
     BLOOD_BOND_HEAL, EMBER_WRIST_COMBO, RETURNING_ARROW_AMOUNT,
     RUSTED_KEY_PERIOD, RUSTED_KEY_RANGE, STILL_WATER_COOLDOWN,
     STILL_WATER_FRAMES, HALF_MAP_BEAT_DELAY,
@@ -159,7 +160,9 @@ class PlayScene(Scene):
         self.toast_frames = 0
         self.total_hits = 0
 
-        self.particles = ParticleField()
+        # B5'te en fazla dört tavan damlası, B15'te bir ritim damlası.
+        drip_slots = {5: 4, 15: 1}.get(self.chapter_number, 0)
+        self.particles = ParticleField(MAX_PARTICLES - drip_slots)
         # Dusen altin (docs/ekonomi-uretim.md §1) - sahneye ait, global yok.
         self._loot_rng = random.Random()
         self.coins = CoinField(self._loot_rng)
@@ -1227,8 +1230,13 @@ class PlayScene(Scene):
         self.water.update()
         swimming = (self.game.input.held(Action.JUMP)
                     and not self.player.dead)
+        dry = self.player.water_ratio <= 0
         self.player.water_ratio = self.water.apply(self.player.body,
                                                    swimming)
+        if dry and self.player.water_ratio > 0:
+            self.particles.burst(self.player.body.center_x, self.water.level, 12,
+                                 direction=(0, -1), path="echo", spread=1.12,
+                                 speed=(1.1, 2.6), gravity=.22, life=(9, 18))
         for enemy in self.enemies:
             self.water.apply(enemy.body)
 
@@ -2273,7 +2281,8 @@ class PlayScene(Scene):
         # oyuncu kaybolmamali, "suyun icinde" gorunmeli.
         if self.water is not None:
             from src.world import water as water_draw
-            water_draw.draw(surface, offset, self.water)
+            water_draw.draw(surface, offset, self.water, self.tilemap,
+                            self.player.body.feet, self.player.body.height)
         # Izleyen oyuncudan ONCE ciziliyor: hep uzakta, hep arkada.
         # One cizilseydi oyuncunun onune gecerdi ve "yaklasti" gibi
         # okunurdu - oysa hicbir zaman yaklasmiyor.
@@ -2290,7 +2299,8 @@ class PlayScene(Scene):
         # oyuncu arasinda" olmali, yoksa zemin dokusu sanilir. Yanki
         # karartmasinin ALTINDA kaliyor - Yanki acikken hava da bulaniyor.
         if self.ambience is not None:
-            self.ambience.draw(surface)
+            # Damlalara da yer bırak. Öncelik dövüş parçacıklarında.
+            self.ambience.draw(surface, self.particles.capacity - self.particles.alive_count)
 
         # Sira: once dunya kararir (bedel), sonra gizli seyler o karanligi
         # delerek cikar (kazanc). Ters sirada Yanki acilinca ekran

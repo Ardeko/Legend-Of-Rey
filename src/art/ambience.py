@@ -58,6 +58,10 @@ PRESETS: dict[str, dict] = {
     # `max_step`: zincirin kacinci basamagina kadar cikabilir. Ust sinir
     # olmadan toz zerreleri "white_flash"e kadar cikiyor ve magarada
     # YILDIZ gibi okunuyordu - hava degil gokyuzu.
+    "mist":  {"chain": "cloth_blue", "count": 24, "vy": (-0.12, 0.06),
+              "drift": 0.24, "max_step": 3},
+    "spores": {"chain": "moss", "count": 29, "vy": (-0.17, -0.04),
+               "drift": 0.30, "max_step": 2},
     "dust":  {"chain": "bone_pale", "count": 40, "vy": (0.06, 0.22),
               "drift": 0.18, "max_step": 1},
     "night": {"chain": "steel", "count": 30, "vy": (0.05, 0.14),
@@ -130,9 +134,9 @@ class Ambience:
                 mote.y -= INTERNAL_HEIGHT + 4
 
     # --- Cizim --------------------------------------------------------------
-    def draw(self, surface: pygame.Surface) -> None:
+    def draw(self, surface: pygame.Surface, budget: int = AMBIENCE_MAX) -> None:
         chain = self.preset["chain"]
-        for mote in self.motes:
+        for mote in self.motes[:max(0, budget)]:
             # Yanip sonme: her zerre kendi fazinda nabiz atiyor. Sabit
             # parlaklikta zerreler "gurultu" gibi okunuyordu.
             pulse = 0.5 + 0.5 * math.sin(self.frame * 0.05 + mote.phase)

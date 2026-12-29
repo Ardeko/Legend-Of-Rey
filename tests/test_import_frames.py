@@ -15,6 +15,7 @@ import os
 import sys
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 os.environ["LORE_SAVE_DIR"] = tempfile.mkdtemp(prefix="lore_import_frames_")
 os.environ["SDL_VIDEODRIVER"] = "dummy"
@@ -28,7 +29,7 @@ import pygame  # noqa: E402
 pygame.display.init()
 pygame.display.set_mode((1, 1))
 
-from tools import import_frames as frames  # noqa: E402
+from tools import import_cast, import_frames as frames  # noqa: E402
 from tools.import_heroes import (  # noqa: E402
     GREY_BANDS, VARIANTS, base_character, interleave, options_for,
 )
@@ -40,6 +41,30 @@ def check(condition: bool, label: str, detail: str = "") -> None:
     print(("OK " if condition else "!! ") + label + (f"  ({detail})" if detail else ""))
     if not condition:
         failures.append(label)
+
+
+def test_head_proportion_bottom() -> None:
+    """Yuvarlama tabanı ne hücre dışına ne de arka plana taşımalı."""
+    for padding in (0, 1):
+        bottom = 9
+        mask = np.zeros((bottom + 1 + padding, 1), dtype=bool)
+        mask[:bottom + 1] = True
+        rgb = np.zeros((*mask.shape, 3), dtype=np.uint8)
+        rgb[bottom] = 255
+        frame = frames.Frame(rgb, mask, mask, mask, 0, bottom)
+        result = frames._head_proportion(frame, (0.65, 0.20))
+        check(bool(result.mask[bottom, 0]) and np.array_equal(result.rgb[bottom], rgb[bottom]),
+              "Baş oranı değişince taban korunuyor", f"alt boşluk {padding}")
+
+
+def test_missing_sheet() -> None:
+    with patch.object(import_cast, "sheet_path", return_value=None):
+        try:
+            import_cast.import_one("keeper")
+        except FileNotFoundError as error:
+            check("keeper" in str(error), "Eksik sayfa karakter adıyla bildiriliyor")
+        else:
+            check(False, "Eksik sayfa reddediliyor")
 
 
 def test_body_mask() -> None:
@@ -146,6 +171,8 @@ def test_interleave() -> None:
 
 
 if __name__ == "__main__":
+    test_head_proportion_bottom()
+    test_missing_sheet()
     test_interleave()
     test_body_mask()
     test_dark_head()

@@ -172,8 +172,12 @@ def _check_tweens(folders: list[Path]) -> None:
 def test_no_half_cast() -> None:
     """Kadro (dusmanlar, Kalachev, Cemo, Jet): kullanilan her durum var, olcu ayni."""
     print("\n--- kadro: yarim karakter yok ---")
+    from src.art.animation import VILLAGER_VARIANTS
+    from src.entities import candle_keeper
     from tools.import_cast import BODY, CAST, USED
     found = [name for name in CAST if (sprite_override.SPRITE_DIR / name).is_dir()]
+    required = {"rotted_one", "gaoler", "watcher", "keeper", *VILLAGER_VARIANTS}
+    check(required <= set(found), "yeni kadro eksiksiz", str(required - set(found)))
     for name in found:
         folder = sprite_override.SPRITE_DIR / name
         files = {path.stem for path in folder.glob("*.png")}
@@ -181,9 +185,19 @@ def test_no_half_cast() -> None:
               ", ".join(sorted(USED[name] - files)) or "tam")
         check(files <= set(dict(CAST[name])), f"{name}: tablo disi durum yok",
               ", ".join(sorted(files - set(dict(CAST[name])))) or "yok")
-        frames = animator.sprite_set(name, shadow=False)
         # Silahli Jet'in prosedurel kilic ucu ayagin altinda: olcu silahsizdan.
-        proc = build_animation(CHARACTERS[BODY.get(name, name)], "idle", shadow=False)[0]
+        if name == "keeper":
+            proc = candle_keeper.procedural_body()
+            frames = {"idle": [candle_keeper.body_image(0)]}
+        else:
+            proc = build_animation(CHARACTERS[BODY.get(name, name)], "idle", shadow=False)[0]
+            frames = animator.sprite_set(name, shadow=False)
+        raw = sprite_override.strips(name, proc.get_size())
+        check(all(len(raw.get(key, [])) == count for key, count in CAST[name]),
+              f"{name}: hücre ve kare sayıları doğru")
+        if name in required and name != "keeper":
+            check(all(state in raw and all(f in raw[state] for f in frames[state])
+                      for state in USED[name]), f"{name}: oyun bütün pozları şeritten okuyor")
         # Olcek medyanla: ice aktarici da olcegi bosta karelerinin medyan
         # boyundan aliyor. Tek karenin dikelmesi (Tirmanan dogrulup
         # soluyor) poz, olcek kaymasi degil - ona 32 piksel siniri yetiyor.
@@ -191,8 +205,9 @@ def test_no_half_cast() -> None:
         median = heights[len(heights) // 2]
         limit = proc.get_bounding_rect().height + 1
         check(median <= limit, f"{name}: bosta boyu prosedurelle", f"{median} <= {limit}")
-        check(heights[-1] <= 2 * TILE_SIZE, f"{name}: bosta 32 piksel sinirinda",
-              f"{heights[-1]}")
+        if name not in {"rotted_one", "gaoler"}:
+            check(heights[-1] <= 2 * TILE_SIZE, f"{name}: bosta 32 piksel sinirinda",
+                  f"{heights[-1]}")
         gaps = {abs(_bottom(f) - _bottom(proc)) for f in frames["idle"]}
         check(max(gaps) <= 1, f"{name}: ayak satiri prosedurel zeminde", f"fark {max(gaps)}")
     pairs = [("jet", "jet_unarmed")]

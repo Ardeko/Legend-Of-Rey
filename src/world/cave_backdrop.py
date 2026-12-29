@@ -234,6 +234,7 @@ BIOME_PLATES: dict[int, str] = {
     9: "bell_tower",      # kule: 480x890, iki yonde doser
     10: "split_chasm",
     11: "mirror_hall",
+    12: "well_wall",
     13: "gaol",
     14: "echo_source",
     15: "sleepers_hall",
@@ -242,19 +243,23 @@ BIOME_PLATES: dict[int, str] = {
     18: "caller_lair",
 }
 BACKDROP_DIR = Path(__file__).resolve().parents[2] / "assets" / "backdrops"
-_plate_cache: dict[int, pygame.Surface | None] = {}
+_plate_cache: dict[str, pygame.Surface | None] = {}
 
 
 def plate_for(chapter: int) -> pygame.Surface | None:
     """Bolumun kimlik fonu - yoksa None (ve bir daha diske bakilmaz)."""
     if chapter not in BIOME_PLATES:
         return None
-    if chapter not in _plate_cache:
+    return load_plate(BIOME_PLATES[chapter])
+
+
+def load_plate(name: str) -> pygame.Surface | None:
+    """Köy ve yeraltı için aynı palet önbelleği."""
+    if name not in _plate_cache:
         from src.art import imported
-        name = BIOME_PLATES[chapter]
-        _plate_cache[chapter] = imported.load_art(
+        _plate_cache[name] = imported.load_art(
             BACKDROP_DIR / f"{name}.png", name, alpha=False)
-    return _plate_cache[chapter]
+    return _plate_cache[name]
 
 
 def _draw_biome(surface: pygame.Surface, plate: pygame.Surface,
@@ -690,9 +695,9 @@ def draw_torches(surface: pygame.Surface, offset: tuple[int, int],
         # Genis, sonuk isik duvara geri vurur; dar cekirdek sicak kalir.
         # Ikisi onbellekli. Halelerden SONRA cizilen alev beyaza yikanmaz.
         pulse = math.sin(frame * 0.07 + tile_x * 1.7)
-        halo = radial_glow(56, palette.color("ember"), peak=0.14 + 0.015 * pulse)
+        halo = radial_glow(56, palette.color("ember"), peak=0.20 + 0.025 * pulse)
         surface.blit(halo, (x - 55, y - 48), special_flags=pygame.BLEND_RGB_ADD)
-        glow = radial_glow(24, palette.color("ember"), peak=0.37 + 0.04 * pulse)
+        glow = radial_glow(24, palette.color("ember"), peak=0.43 + 0.05 * pulse)
         surface.blit(glow, (x - 23, y - 16), special_flags=pygame.BLEND_RGB_ADD)
 
         # Alev sapin **ucunda**: koyu dis yuz, kayan dil ve sicak cekirdek.

@@ -201,6 +201,18 @@ def draw(surface: pygame.Surface, offset, frame: int,
         else:
             _draw_fence(surface, frame, x, base, width, height)
 
+def _window(surface: pygame.Surface, x: int, y: int, tone: str) -> None:
+    """Çıtalı ahşap pencere ve loş mum ışığı."""
+    surface.fill(palette.color("ink"), (x - 1, y - 1, 9, 11))
+    surface.fill(palette.color(tone), (x, y, 7, 8))
+    surface.fill(palette.color("earth_dark"), (x + 3, y, 1, 8))
+    surface.fill(palette.color("earth_dark"), (x, y + 3, 7, 1))
+    surface.fill(palette.color("earth"), (x - 1, y + 8, 9, 1))
+    if tone == "ember":
+        glow = radial_glow(13, palette.color("ember_light"), peak=.22)
+        surface.blit(glow, (x - 10, y - 9), special_flags=pygame.BLEND_RGB_ADD)
+
+
 def _draw_house(surface: pygame.Surface, frame: int, x: int, base: int,
                 width: int, height: int, dawn: bool = False) -> None:
     """Ev: govde + saclik yapan cati + kapi + isikli pencere + baca.
@@ -216,7 +228,10 @@ def _draw_house(surface: pygame.Surface, frame: int, x: int, base: int,
     surface.fill(palette.color("ink_soft"), (x, top, width, height))
     # Yatay tahta cizgileri - duz dolgu "kutu" gibi okunuyordu.
     for row in range(top + 3, base, 4):
-        surface.fill(palette.color("void"), (x + 1, row, width - 2, 1))
+        surface.fill(palette.color("ink"), (x + 1, row, width - 2, 1))
+    for post in (x + 1, x + width - 4):
+        surface.fill(palette.color("earth_dark"), (post, top, 3, height))
+        surface.fill(palette.color("ink"), (post + 2, top, 1, height))
 
     # Cati: govdeden iki piksel TASAR (saclik). Tam govde genisliginde
     # biten cati, evi ustten kesilmis bir kutu yapiyordu.
@@ -227,6 +242,11 @@ def _draw_house(surface: pygame.Surface, frame: int, x: int, base: int,
         tone = "earth" if i < 2 else "earth_dark"
         surface.fill(palette.color(tone),
                      (x - 2 + inset, top - i, width + 4 - inset * 2, 1))
+
+    for row in range(3, roof_h, 4):
+        edge = round((width * .5 + 2) * row / (roof_h - 1))
+        surface.fill(palette.color("ink"), (x + edge, top - row, width - 2 * edge, 1))
+        surface.fill(palette.color("earth"), (x + edge - 2, top - row, 4, 1))
 
     # Kapi - koylunun kactigi yer. Govdenin ortasinda, zemine oturur.
     door_w = max(5, width // 5)
@@ -246,9 +266,9 @@ def _draw_house(surface: pygame.Surface, frame: int, x: int, base: int,
         flicker = 1 if (frame // 17 + x) % 5 else 0
         lit = "ember" if flicker else "ember_dark"
         other = "ember" if not flicker else "ember_dark"
-    surface.fill(palette.color(lit), (x + 3, win_y, 3, 3))
+    _window(surface, x + 6, win_y, lit)
     if width > 40:
-        surface.fill(palette.color(other), (x + width - 6, win_y, 3, 3))
+        _window(surface, x + width - 13, win_y, other)
 
     # Baca + duman - hareket eden tek dekor ogesi, koyu "canli" yapar.
     # Baca catinin EGIMINE oturuyor (24.09.2026): sabit yukseklikte
@@ -396,7 +416,15 @@ def draw_sky(surface: pygame.Surface, ox: float, frame: int,
         _draw_sun(surface, ox)
         _draw_hills(surface, ox, ("stone_dark", "stone_darkest"))
         return
-    surface.fill(palette.color("abyss_dark"))
+    from src.world.cave_backdrop import load_plate
+    ridge = load_plate("village_ridge")
+    if ridge is None:
+        surface.fill(palette.color("abyss_dark"))
+        _draw_hills(surface, ox)
+    else:
+        width = ridge.get_width()
+        start = -(round(ox * .22) % width)
+        surface.blits([(ridge, (x, 0)) for x in range(start, INTERNAL_WIDTH, width)],
+                      doreturn=False)
     _draw_stars(surface, ox, frame)
     _draw_moon(surface, ox)
-    _draw_hills(surface, ox)

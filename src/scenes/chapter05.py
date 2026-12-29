@@ -42,7 +42,7 @@ from src.world.rooms.chapter05 import (
     WATER_HIGH, WATER_LOW,
 )
 from src.world.tilemap import EMPTY, SOLID, TileMap
-from src.world.water import WaterState
+from src.world.water import WaterState, prepare as prepare_water
 
 # --- Kalachev'in ilk gorusu (`docs/kalachev.md` 5) ---------------------------
 # Vana odasinin uzak ucu. Oyuncu vanadayken (~sutun 30) burasi ekranin
@@ -108,7 +108,7 @@ class Chapter05Scene(PlayScene):
     # varsayilan "combat" (gerekce `PlayScene.music_context`).
     music_context = "explore"
     postfx_grade = "descent"
-    ambience_preset = "dust"
+    ambience_preset = "mist"
     dark_ambient = True    # docs/korku.md 5.1 - yalniz ve karanlikta
 
     def setup(self) -> None:
@@ -117,6 +117,7 @@ class Chapter05Scene(PlayScene):
         self.player = self.make_player(spawn.x, spawn.feet_y)
 
         # Su bastan ALCAK: oyuncu once kuru hali goruyor.
+        prepare_water()
         self.water = WaterState(level=WATER_LOW, min_level=WATER_HIGH,
                                 max_level=WATER_LOW)
         self.sluice_open = True
@@ -448,11 +449,15 @@ class Chapter05Scene(PlayScene):
             spin = self.frames * (0.09 if self.water.moving else 0.02)
             # "brass" bir ZINCIR adi, palet rengi degil - dogru renk adi
             # "gold". (Zincir adi != renk adi; DEVIR 6'daki tuzak.)
-            tone = palette.color("gold" if active else "earth")
+            tone = palette.color("gold" if active else "ember_light")
+            pygame.draw.circle(surface, palette.color("ink"), (x, y), 7)
+            pygame.draw.circle(surface, palette.color("earth"), (x, y), 6, 2)
+            pygame.draw.arc(surface, tone, (x - 6, y - 6, 12, 12), .9, 3.2)
             surface.fill(palette.color("stone_darkest"), (x - 4, y - 4, 9, 9))
             for arm in range(4):
                 angle = spin + arm * math.pi / 2
                 ex = x + int(round(math.cos(angle) * 4))
                 ey = y + int(round(math.sin(angle) * 4))
                 pygame.draw.line(surface, tone, (x, y), (ex, ey))
-            surface.fill(tone, (x, y, 1, 1))
+            surface.fill(tone, (x - 1, y - 1, 3, 3))
+            surface.set_at((x - 1, y - 1), palette.color("gold"))

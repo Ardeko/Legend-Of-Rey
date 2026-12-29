@@ -33,7 +33,7 @@ HANG_CLEARANCE = 4      # Sarkan dekorun altinda gereken bos hucre
 STAND_CLEARANCE = 2     # Yerdeki dekorun ustunde gereken bos hucre
 
 HANGING = ("chain", "cage", "banner")
-STANDING = ("bones", "stub")
+STANDING = ("bones", "stub", "crate")
 
 
 @dataclass(frozen=True)
@@ -50,8 +50,8 @@ class DecorSet:
 CHAPTER_DECOR: dict[int, DecorSet] = {
     2: DecorSet(hanging=("chain",), standing=("bones",), hang_every=14),
     3: DecorSet(standing=("bones", "stub"), stand_every=7),
-    4: DecorSet(hanging=("banner",), standing=("stub",)),
-    5: DecorSet(hanging=("chain",)),
+    4: DecorSet(hanging=("banner",), standing=("stub", "crate")),
+    5: DecorSet(hanging=("chain",), hang_every=8),
     6: DecorSet(hanging=("banner", "chain"), standing=("bones",)),
     7: DecorSet(standing=("bones",), stand_every=13),
     8: DecorSet(standing=("stub",), stand_every=12),
@@ -61,7 +61,7 @@ CHAPTER_DECOR: dict[int, DecorSet] = {
     13: DecorSet(hanging=("cage", "chain"), standing=("bones",), hang_every=9),
     14: DecorSet(standing=("bones",), stand_every=12),
     15: DecorSet(standing=("bones",)),
-    16: DecorSet(hanging=("chain",), standing=("bones",)),
+    16: DecorSet(hanging=("chain",), standing=("bones", "crate"), stand_every=7),
     17: DecorSet(hanging=("chain", "cage"), hang_every=8),
     18: DecorSet(standing=("bones",), stand_every=6),
 }
@@ -116,6 +116,8 @@ def _chain(variant: int) -> pygame.Surface:
     surf.fill(_col("stone_dark"), (2, hook, 1, 2))
     surf.fill(_col("stone_darkest"), (3, hook + 1, 1, 2))
     surf.set_at((1, hook + 2), _col("stone_darkest"))
+    surf.fill(_col("stone_dark"), (1, hook + 2, 3, 1))
+    surf.set_at((1, hook + 1), _col("stone"))
     return surf
 
 
@@ -150,6 +152,9 @@ def _banner(variant: int) -> pygame.Surface:
     surf.set_at((5, mid - 1), _col("ink"))
     surf.fill(_col("ink"), (4, mid, 3, 1))
     surf.set_at((5, mid + 1), _col("ink"))
+    surf.fill(_col("earth"), (4, mid - 3, 1, 2))
+    surf.fill(_col("earth"), (4, mid + 2, 1, 4 + variant))
+    surf.fill(_col("stone_dark"), (0, 0, 10, 1))
     return surf
 
 
@@ -171,6 +176,9 @@ def _bones(variant: int) -> pygame.Surface:
         surf.fill(bone, (sx, 0, 4, 4))
         surf.set_at((sx + 1, 2), _col("ink"))
         surf.set_at((sx + 3, 2), _col("ink"))
+        surf.fill(shade, (sx + 1, 4, 3, 2))
+        surf.set_at((sx + 2, 3), _col("ink"))
+        surf.fill(_col("stone_light"), (sx + 1, 0, 2, 1))
     return surf
 
 
@@ -183,11 +191,32 @@ def _stub(variant: int) -> pygame.Surface:
         surf.fill(shade, (x, 7 - h, 2, h))
         surf.fill(wax, (x, 7 - h, 1, h - 1))
         surf.set_at((x, 6 - h), _col("ink"))             # kararmis fitil
+        surf.set_at((x, 7 - h), _col("stone_light"))
+        if variant == 1:
+            surf.set_at((x, 6 - h), _col("earth_dark"))
     surf.fill(shade, (0, 6, 8, 1))                        # akmis balmumu
     return surf
 
 
-_MAKERS = {"chain": _chain, "cage": _cage, "banner": _banner,
+def _crate(variant: int) -> pygame.Surface:
+    """Kapaksız çapraz kuşaklı yük kasası. Sandığın altın kilidi yok."""
+    h = 11 + variant * 2
+    surf = pygame.Surface((15, h), pygame.SRCALPHA)
+    surf.fill(_col("ink"))
+    surf.fill(_col("earth_dark"), (1, 1, 13, h - 2))
+    for x in (4, 8, 12):
+        surf.fill(_col("ink"), (x, 2, 1, h - 4))
+    for y in (1, h - 3):
+        surf.fill(_col("earth"), (1, y, 13, 1))
+        surf.set_at((2, y), _col("stone"))
+        surf.set_at((12, y), _col("stone_darkest"))
+    pygame.draw.line(surf, _col("earth"), (2, h - 4), (12, 2))
+    if variant == 2:
+        pygame.draw.line(surf, _col("earth"), (2, 2), (12, h - 4))
+    return surf
+
+
+_MAKERS = {"crate": _crate, "chain": _chain, "cage": _cage, "banner": _banner,
            "bones": _bones, "stub": _stub}
 
 

@@ -44,6 +44,7 @@ from src.core.input import Action
 from src.scenes.play import PlayScene
 from src.ui.chapter_end import ChapterEndScene, ChapterResult
 from src.ui.i18n import t
+from src.world.cave_backdrop import plate_for
 from src.world.rig import Mark, Rig
 from src.world.rooms.chapter12 import (
     WIDTH as LEVEL_WIDTH,
@@ -292,9 +293,9 @@ class Chapter12Scene(PlayScene):
 
     # --- Cizim ---------------------------------------------------------------
     def draw_background(self, surface: pygame.Surface, offset) -> None:
-        """Kuyunun ici - **`cave_backdrop` KULLANILMIYOR.**
+        """Kuyunun içi. Yalnız duvar görseli ortak depodan gelir.
 
-        Ilk surum onu cagiriyordu ve ekran goruntusu sorunu tek
+        Ilk surum magara cizimini cagiriyordu ve ekran goruntusu sorunu tek
         bakista gosterdi: o arka plan yatay magara icin yazilmis, uzak
         tepeler ve gece gogu ciziyor. Bir kuyunun **icinde** gokyuzu
         gorunmesi mekani tamamen yanlis okutuyordu - "asagi iniyorum"
@@ -311,6 +312,14 @@ class Chapter12Scene(PlayScene):
         shaft_width = (LEVEL_WIDTH - 4) * TILE_SIZE
         surface.fill(palette.color("abyss_dark"),
                      (shaft_left, 0, shaft_width, height))
+
+        # Arkadaki mazgallar raylardan daha yavaş kayar.
+        wall = plate_for(12)
+        if wall is not None:
+            h = wall.get_height()
+            start = -(round(oy * .38) % h)
+            surface.blits([(wall, (-ox, y)) for y in range(start, height, h)],
+                          doreturn=False)
 
         # Yatay tas siralari - **hiz hissi buradan geliyor.**
         # Duz bir duvarda kamera kaysa da hicbir sey degismiyordu;

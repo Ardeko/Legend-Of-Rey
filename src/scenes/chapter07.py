@@ -92,7 +92,7 @@ class Chapter07Scene(PlayScene):
     merchant_tile = (ROOM_STARTS[-1][1] + 3, FLOOR_TOP - 1)
     chapter_name_key = "chapter.narrow_pass"
     postfx_grade = "descent"
-    ambience_preset = "dust"
+    ambience_preset = "spores"
 
     def setup(self) -> None:
         self.tilemap = TileMap(LEVEL.terrain_rows)

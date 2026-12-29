@@ -61,6 +61,9 @@ class TileMap:
         # Her degisiklikte artar; kutle derinligi haritasi buna bakip
         # yeniden hesaplaniyor (`_depth_rows`).
         self._version = 0
+        self._view_key: tuple | None = None
+        self._view_batch: list[tuple[pygame.Surface, tuple[int, int]]] = []
+        self._view_origin = (0, 0)
         self._depth_cache: tuple[int, list[list[int]]] | None = None
 
     # --- Sorgular -----------------------------------------------------------
@@ -204,6 +207,22 @@ class TileMap:
         y1 = min(self.height - 1, view.bottom // TILE_SIZE + margin)
 
         ts = tileset.shared()
+        # Görünür karo aralığı aynıyken yalnız tam piksel öteleme değişir.
+        # Kapı, savak, kırık duvar ve palet değişimi listeyi geçersiz kılar.
+        key = (x0, y0, x1, y1, self._version, self.theme, self.decor, ts.generation)
+        if key != self._view_key:
+            self._view_batch = self._visible_tiles(x0, y0, x1, y1, ox, oy)
+            self._view_origin = (ox, oy)
+            self._view_key = key
+        dx, dy = self._view_origin[0] - ox, self._view_origin[1] - oy
+        batch = self._view_batch
+        if dx or dy:
+            batch = [(tile, (x + dx, y + dy)) for tile, (x, y) in batch]
+        surface.blits(batch, doreturn=False)
+
+    def _visible_tiles(self, x0: int, y0: int, x1: int, y1: int,
+                       ox: int, oy: int) -> list[tuple[pygame.Surface, tuple[int, int]]]:
+        ts = tileset.shared()
         theme = self.theme
         depth_rows = self._depth_rows()
         batch: list[tuple[pygame.Surface, tuple[int, int]]] = []
@@ -236,9 +255,8 @@ class TileMap:
                         tile = ts.wall(tx, ty, lit_top, edges, 0, theme)
                         self._collect_props(ts, props, tx, ty, x, y, above, below)
                 batch.append((tile, (x, y)))
-        surface.blits(batch, doreturn=False)
-        if props:
-            surface.blits(props, doreturn=False)
+        batch.extend(props)
+        return batch
 
     def _collect_props(self, ts, props: list, tx: int, ty: int, x: int, y: int,
                        above: list[int] | None, below: list[int] | None) -> None:

@@ -19,7 +19,7 @@ import math
 
 import pygame
 
-from src.art import palette
+from src.art import palette, sprite_override
 from src.art.glow import radial_glow
 
 BODY_WIDTH = 12
@@ -61,7 +61,14 @@ PLATE_X, PLATE_Y, PLATE_W = 25, 23, 11
 # Mumlarin yerleri (x, fitil yuksekligi) - soldan saga azaliyor.
 _CANDLE_SPOTS = ((1, 7), (37, 6), (23, 5), (38, 4), (2, 4))
 
-_body_cache: dict[int, pygame.Surface] = {}
+# Şeritte ilk mum elde. Sönünce yalnız alev kalkar, fitil yerinde kalır.
+HAND_FLAME = (20, 7)
+HAND_FLAME_RECT = (18, 5, 4, 4)
+HAND_WICK_OUTLINE_RECT = (HAND_FLAME_RECT[0], HAND_FLAME_RECT[1] + HAND_FLAME_RECT[3] - 1,
+                          HAND_FLAME_RECT[2], 1)
+HOOD_EYES = (14, 16)
+HOOD_ROW = 5
+_body_cache: dict[tuple[int, bool], tuple[pygame.Surface | None, pygame.Surface]] = {}
 
 
 def clear_cache() -> None:
@@ -78,8 +85,8 @@ def _span_fill(surface: pygame.Surface, spans, colour) -> None:
         surface.fill(colour, (x0, y, x1 - x0 + 1, 1))
 
 
-def _build_body(candles: int) -> pygame.Surface:
-    """Durağan kisim - **bir kez** uretilir (`CLAUDE.md` 4)."""
+def procedural_body() -> pygame.Surface:
+    """Tabak ve mumlar hariç gövde, aktarımın da ölçü kaynağı."""
     image = pygame.Surface((SPRITE_W, SPRITE_H), pygame.SRCALPHA)
     outline = palette.color("ink")
     robe = palette.color("violet_dark")
@@ -102,8 +109,21 @@ def _build_body(candles: int) -> pygame.Surface:
     image.fill(lit, (18, 15, 5, 1))
     image.fill(outline, (23, 15, 1, 2))
     _span_fill(image, _HOOD_VOID, palette.color("void"))
+    return image.convert_alpha() if pygame.display.get_surface() else image
+
+
+def _idle_strip() -> list[pygame.Surface] | None:
+    return sprite_override.strips("keeper", (SPRITE_W, SPRITE_H)).get("idle")
+
+
+def _build_body(candles: int, lit: bool, base: pygame.Surface | None) -> pygame.Surface:
+    """Sabit pozun üstüne bölüme göre değişen tezgâhı kur."""
+    image = base.copy() if base is not None else procedural_body()
+    if base is not None and not lit:
+        image.fill((0, 0, 0, 0), HAND_FLAME_RECT)
+        image.fill(palette.outline(), HAND_WICK_OUTLINE_RECT)
     _draw_plate(image)
-    for index in range(min(candles, len(_CANDLE_SPOTS))):
+    for index in range(int(base is not None), min(candles, len(_CANDLE_SPOTS))):
         x, height = _CANDLE_SPOTS[index]
         _draw_candle_stick(image, x, height)
     if pygame.display.get_init() and pygame.display.get_surface() is not None:
@@ -131,11 +151,16 @@ def _draw_candle_stick(image: pygame.Surface, x: int, height: int) -> None:
     image.fill(palette.color("stone_light"), (x, top + height - 1, 1, 1))
 
 
-def body_image(candles: int) -> pygame.Surface:
-    image = _body_cache.get(candles)
-    if image is None:
-        image = _build_body(candles)
-        _body_cache[candles] = image
+def body_image(candles: int, lit: bool = True) -> pygame.Surface:
+    key = (candles, lit and candles > 0)
+    idle = _idle_strip()
+    base = idle[0] if idle else None
+    # Şerit yeniden yüklendiğinde eski kareden üretilen gövdeyi yenile.
+    cached = _body_cache.get(key)
+    if cached is not None and cached[0] is base:
+        return cached[1]
+    image = _build_body(*key, base)
+    _body_cache[key] = (base, image)
     return image
 
 
@@ -157,6 +182,9 @@ class CandleKeeper:
 
     def candle_point(self, index: int = 0) -> tuple[float, float]:
         """Bir mumun alevinin dunya konumu - sonme dumani oradan cikar."""
+        if index == 0 and _idle_strip():
+            return (self.x - ANCHOR_X + HAND_FLAME[0],
+                    self.feet_y - SPRITE_H + HAND_FLAME[1])
         x, height = _CANDLE_SPOTS[index]
         return (self.x - ANCHOR_X + x,
                 self.feet_y - height - 2)
@@ -177,7 +205,7 @@ class CandleKeeper:
         ox, oy = offset
         left = int(self.x) - ox - ANCHOR_X
         top = int(self.feet_y) - oy - SPRITE_H
-        body = body_image(self.candles)
+        body = body_image(self.candles, self.lit > 0)
         if self.fade < 1.0:
             # Kayboluyor: karanliga karisir gibi. Kopya kucuk (40x26) ve
             # yalnizca kayboluşun ~1 saniyesinde uretiliyor.
@@ -189,12 +217,17 @@ class CandleKeeper:
                                 (left + 2, top + SPRITE_H - 2, 24, 4))
         surface.blit(body, (left, top))
         self._draw_flames(surface, left, top)
-        self._draw_eyes(surface, left, top + EYE_ROW)
+        self._draw_eyes(surface, left, top)
 
     def _draw_flames(self, surface: pygame.Surface, left: int, top: int) -> None:
         """Mum alevleri - 8 FPS adimli titreme, `random` yok."""
         step = self.frame // 8
         for index in range(min(self.lit, self.candles)):
+            if index == 0 and _idle_strip():
+                fx, fy = left + HAND_FLAME[0], top + HAND_FLAME[1]
+                surface.blit(_glow(6, "violet", 0.5 + 0.1 * (step % 3)),
+                             (fx - 6, fy - 6), special_flags=pygame.BLEND_RGB_ADD)
+                continue
             x, height = _CANDLE_SPOTS[index]
             fx = left + x
             fy = top + SPRITE_H - height - 2
@@ -204,12 +237,13 @@ class CandleKeeper:
             surface.blit(_glow(6, "ember_dark", 0.55), (fx - 6, fy - 5),
                          special_flags=pygame.BLEND_RGB_ADD)
 
-    def _draw_eyes(self, surface: pygame.Surface, left: int, eye_y: int) -> None:
+    def _draw_eyes(self, surface: pygame.Surface, left: int, top: int) -> None:
         """Iki titreyen mum alevi - sprite degil, kod uretimi (belge)."""
-        for side, ex in zip((-1, 1), EYES_X):
+        eyes, row = (HOOD_EYES, HOOD_ROW) if _idle_strip() else (EYES_X, EYE_ROW)
+        for side, ex in zip((-1, 1), eyes):
             jitter = math.sin(self.frame * 0.22 + side * 1.7) * 0.6
             x = left + ex
-            y = int(eye_y + jitter)
+            y = int(top + row + jitter)
             if self.fade > 0.3:
                 surface.fill(palette.color("gold"), (x, y, 1, 1))
             peak = (0.5 + 0.1 * math.sin(self.frame * 0.3 + side)) * self.fade

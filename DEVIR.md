@@ -7,7 +7,58 @@ Okuma sırası: **1) `CLAUDE.md`** (bağlayıcı kurallar — anayasa) → **2) 
 dosya** (nerede kaldık) → 3) gerekirse `docs/` altındaki ilgili tasarım
 belgesi.
 
-Son güncelleme: **17.12.2026** (sürüm **x** — exe, müziksiz; r10: görünüş seçimi — Rey 2, Ardo 3 tam set; karakter seçiminden sonra "Nasıl görünmek istersin?" + Ayarlar > KARAKTER; r9: Ardo paltoyla başlıyor — set Codex kotasını bekliyor; kıyafet sistemi iptal; r8: Faz 5 ayarları gerçekten işliyor — otomatik combo, hasar sayıları, arayüz boyutu, ipucu kartı, kol simgeleri; r7: AI kadro, bitirici yaldızı, ara kareler, arayüz ışıması; büyük geçiş — `docs/plan-buyuk-gecis.md`) · Ardeko Studios · Arda Güner
+Son güncelleme: **29.12.2026** (r11: kadro AI, Paltolu Ardo varsayılan, B5 su + çevre, argo/romantik diyalog, Kalachev küfrü; sürüm **x** — exe, müziksiz; r10: görünüş seçimi — Rey 2, Ardo 3 tam set; karakter seçiminden sonra "Nasıl görünmek istersin?" + Ayarlar > KARAKTER; r9: Ardo paltoyla başlıyor — set Codex kotasını bekliyor; kıyafet sistemi iptal; r8: Faz 5 ayarları gerçekten işliyor — otomatik combo, hasar sayıları, arayüz boyutu, ipucu kartı, kol simgeleri; r7: AI kadro, bitirici yaldızı, ara kareler, arayüz ışıması; büyük geçiş — `docs/plan-buyuk-gecis.md`) · Ardeko Studios · Arda Güner
+
+## 29.12.2026-r11 — Kadro, Paltolu Ardo, su ve çevre, argo diyalog
+
+Arda: *"aday gördüklerini çiz"*, *"su bölümündeki, etraftaki ve genel olarak oyundaki grafiklerin iyileştirilmesini de istiyorum"*, *"diyalogları da biraz argo yapsın"*, *"ardo ile rey arası romantik, kalachev argo ve şakacı, ardo havalı, jet alaycı bir nerd"*, *"kalachev bazı vurucu yerlerde küfür etsin ağır"*.
+
+İşi büyük ölçüde dış ajanlar yaptı. Claude görevleri tarif etti ve sonuçları denetledi.
+- **Codex `gpt-6.3-astra`:** kod ve görseller.
+- **Gemini (agy, `gemini-4-neon-low`):** salt okuma inceleme ve Türkçe metin. Arda, 29.12: *"gemini a görsel üretme işini verme"*.
+
+**Kadro (Codex A):**
+- AI şeritleri `tools/import_cast.py` üzerinden geldi: Çürümüş Olan (B6, 64×56), Zindancı (B13, 64×80), Mum Bekçisi, İzleyen, köylü ve 5 kıyafeti.
+- Kanıt: `build/testshots/kadro/yeni_kadro.png`, `ingame_*.png`.
+- Açık nokta: Çürümüş Olan artık yeşil, dikenli bir canavar; "çürük" değil "trol" gibi okunuyor. Arda'ya soruldu, cevap bekliyor.
+- Köylü animasyonları kısaldı: yürüyüş 10 → 4 kare, bekleme 8 → 2 kare.
+
+**Paltolu Ardo (Codex B):**
+- `skins/ardo_coat`: 24 kaynak sayfa, 6 varyant, 96 şerit. Yeni varsayılan bu ("1 ile başlasın").
+- Kürklü, Sakallı ve Klasik seçilebilir kaldı.
+- Portre paltolu yenilendi; eskisi `assets/portraits/kaynak/ardo_fur.png`.
+- Siluet farkı Rey ile %31,3.
+- Risk: siyah palto karanlık zeminde koyu kalıyor (`build/testshots/kadro/ardo_palto_chapter05.png`). Oynanışta bakılmalı; gerekirse kenar ışığı eklenir.
+
+**Su ve çevre (Codex D):**
+- B5 su: hareketli yüzey, yansıma, kırılan ışık desenleri, köpük, sıçrama, damla, yosunlu taş.
+- B15: damla ve halka.
+- Genel: 16 taş varyantı, dekor, ortam parçacıkları, meşale ışığı, görünür karo önbelleği.
+- Yeni fonlar: `village_ridge`, `well_wall`.
+- Dosyalar: `src/world/water.py`, `src/art/{ambience,decor,lighting,tileset}.py`.
+- Kare süresi B5'te 2,31 → 1,67 ms, B13'te 2,01 → 1,44 ms.
+- Kanıt: `build/testshots/cevre/karsilastirma.png`, `sular-x4.png`.
+- **Dürüst not:** B1, B5 ve B12 dışında fark küçük. İkinci tur önerildi.
+
+**Diyalog:**
+- Codex C, 192 Türkçe repliği yeniden yazdı.
+- Gemini denetledi (`build/gemini/diyalog_denetim.md`):
+  - Ardo'dan "lan", "ulan" ve "be" çıkarıldı; ağır sahneler ciddi kaldı.
+  - "sollamışsın" ve "kıyamet kopuyor" düzeltildi.
+  - 5 romantik Ardo–Rey satırı eklendi.
+- Kalachev'in 11 vurucu anında ağır küfür var (`build/gemini/kalachev_kufur.md`). Hakaret yok; Cemo'ya küfür yok.
+- Not: "amına koyayım" 6 kez geçiyor; çeşitlendirme önerildi.
+- Yama araçları `build/argo/`. Uygulanan son hali `tr_dialog_patch.json` (194 anahtar), Codex'in ilk hali `tr_dialog_patch.codex.json`. İngilizce değişmedi.
+- READ-ME içerik uyarısına "strong language" eklendi.
+
+**Kod incelemesi:**
+- Gemini 4 bulgu buldu (`build/gemini/kod_inceleme.md`), Codex 4'ünü de düzeltip regresyon testi ekledi:
+  - `import_frames` alt satır `IndexError`.
+  - Mum Bekçisi gövde önbelleği.
+  - `import_cast` eksik kaynak.
+  - Fitil sabiti.
+
+**Codex kullanımı:** Paralel 4 iş kotayı ~1 saatte doldurdu (14:47'de açıldı). Kesilen işler `codex exec resume <oturum>` ile devam etti. `codex exec`'e mutlaka `< /dev/null` verilmeli, yoksa stdin bekleyip asılı kalıyor.
 
 ## 17.12.2026-r10 — Görünüş seçimi: "Nasıl görünmek istersin?"
 

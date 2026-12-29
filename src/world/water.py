@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import math
 
+import numpy as np
 import pygame
 
 from src.art import palette
@@ -41,6 +42,7 @@ from src.config import (
     WATER_DRAG_X, WATER_LEVEL_SPEED, WATER_MAX_SINK_SPEED, WATER_SWIM_SPEED,
     WATER_SURFACE_WAVE,
 )
+from src.world.tilemap import TileMap
 
 
 class WaterState:
@@ -148,29 +150,139 @@ class WaterState:
 # --- Cizim ------------------------------------------------------------------
 REFLECTION_DEPTH = 18
 REFLECTION_ALPHA = 38
-WATER_TOP_ALPHA = 88
-WATER_DEEP_ALPHA = 126
+# Yatayda kesintisiz iki tekrar. Dalgalar ile ışık aynı fazı kullanır.
+PERIOD = INTERNAL_WIDTH // 2
+PHASES = 16
+DRIP_SPACING = 8
 _draw_cache: dict[str, pygame.Surface] = {}
 
 
 def clear_cache() -> None:
-    """Ekran bicimi veya palet degisince su yuzeylerini yeniden kur."""
+    """Palet değiştiğinde tüm atlası yenile."""
     _draw_cache.clear()
 
 
-def _body_layer() -> pygame.Surface:
-    layer = _draw_cache.get("body")
-    if layer is None:
-        layer = pygame.Surface((INTERNAL_WIDTH, INTERNAL_HEIGHT + 4),
-                               pygame.SRCALPHA).convert_alpha()
-        tone = palette.color("abyss")
-        for y in range(layer.get_height()):
-            depth = min(1.0, y / 96)
-            alpha = round(WATER_TOP_ALPHA
-                          + (WATER_DEEP_ALPHA - WATER_TOP_ALPHA) * depth)
-            layer.fill((*tone, alpha), (0, y, INTERNAL_WIDTH, 1))
-        _draw_cache["body"] = layer
+def prepare() -> None:
+    """İlk yüzme sırasında dizi hesaplanmasın."""
+    for phase in range(PHASES):
+        _layer(phase)
+        _crest(phase)
+
+
+def _layer(phase: int) -> pygame.Surface:
+    """Kırılan ışık ağını ve derinlik rengini tek geçişte basmak için birleştir."""
+    key = f"layer{phase}"
+    if key in _draw_cache:
+        return _draw_cache[key]
+    layer = pygame.Surface((PERIOD, INTERNAL_HEIGHT), pygame.SRCALPHA).convert_alpha()
+    x, y = np.ogrid[:PERIOD, :INTERNAL_HEIGHT]
+    a = x * math.tau / PERIOD
+    t = phase * math.tau / PHASES
+    # Geniş ışık şeritleri sağ alta kırılır. İnce çizgiler kesişimlerde parlar.
+    u = a * 3 - y * .023 + .56 * np.sin(a * 2) + .19 * np.sin(a * 7 + t)
+    scatter = .5 + .5 * np.sin(a * 5 - .018 * y + .4 * np.cos(t))
+    v = y * .34 + np.sin(a * 6 + t) + .5 * np.cos(a * 9 - t)
+    net = np.abs(np.cos(u * 2 + .7 * np.sin(v)) + np.sin(v))
+    beam = np.maximum(0, np.cos(u)) ** 2 * (.48 + .52 * scatter)
+    rgb = pygame.surfarray.pixels3d(layer)
+    alpha = pygame.surfarray.pixels_alpha(layer)
+    rgb[:] = palette.color("abyss")
+    alpha[:] = np.clip(144 - y * .58, 65, 144)
+    # Seyrek tarama sert bantlar yerine iki tonu piksel piksel geçirir.
+    dither = ((x * 3 + y * 5) % 11) / 11
+    rays = beam * .63 + np.maximum(0, 1 - y / 46)
+    rgb[rays > .74 + .45 * dither] = palette.color("abyss_light")
+    rgb[rays > .96 + .4 * dither] = palette.color("echo")
+    glint = (net < .09) & (rays < .72) & (y < 180)
+    rgb[glint] = palette.color("echo_bright")
+    alpha[glint] = (alpha * .34 + (15 * beam + 9 * scatter) / (1 + y / 150))[glint]
+    del rgb, alpha
+    _draw_cache[key] = layer
     return layer
+
+
+def _crest(phase: int) -> pygame.Surface:
+    """Kesintisiz su kotu çevresinde bir piksellik köpük ve kırık parıltılar."""
+    key = f"crest{phase}"
+    if key in _draw_cache:
+        return _draw_cache[key]
+    strip = pygame.Surface((PERIOD, 15), pygame.SRCALPHA).convert_alpha()
+    t = phase * math.tau / PHASES
+    for x in range(PERIOD):
+        a = math.tau * x / PERIOD
+        wave = .7 * math.sin(3 * a + t) + .3 * math.sin(7 * a - t)
+        y = 2 + round(WATER_SURFACE_WAVE * wave)
+        shine = math.cos(5 * a + t) + math.sin(11 * a - t)
+        strip.fill((*palette.color("abyss_light"), 150), (x, y, 1, 3))
+        strip.set_at((x, y), palette.color("echo_bright" if shine > 1 else "echo"))
+        if shine > 1.55:
+            strip.set_at((x, y + 2), palette.color("echo_bright"))
+        if math.cos(9 * a - t) + math.sin(4 * a + t) > 1.46:
+            strip.set_at((x, 8 + round(2 * math.sin(4 * a + t))),
+                         (*palette.color("echo"), 155))
+    _draw_cache[key] = strip
+    return strip
+
+
+def ripple(surface: pygame.Surface, x: int, y: int, age: int) -> None:
+    """İki yana açılan kırık halkalar. Yaş sabit fizik adımıyla ilerler."""
+    if not 0 <= age < 24:
+        return
+    r = 2 + age
+    tone = palette.color("echo_bright" if age < 9 else "echo")
+    w = 5 - age // 6
+    for side in (-1, 1):
+        surface.fill(tone, (x + side * r - w // 2, y, w, 1))
+        surface.fill(palette.color("abyss_light"), (x + side * (r - 2), y + 2, w, 1))
+
+
+def draw_drip(surface: pygame.Surface, x: int, start: int, end: int,
+              age: int, interval: int) -> None:
+    """Damla tavanda birikir, hızlanır ve ses anında yüzeye değer."""
+    if end <= start:
+        return
+    remaining = interval - age
+    fall = min(32, max(6, (end - start) // 5))
+    if remaining <= fall:
+        y = start + round((end - start) * (1 - remaining / fall) ** 2)
+        surface.fill(palette.color("echo"), (x, y - 4, 1, 5))
+        surface.fill(palette.color("echo_bright"), (x - 1, y, 2, 2))
+    else:
+        size = 1 + age * 3 // (interval - fall)
+        surface.fill(palette.color("echo_dark"), (x - 1, start, 3, size))
+        surface.fill(palette.color("echo"), (x - 1, start + size - 1, 2, size))
+        surface.set_at((x - 1, start + size), palette.color("echo_bright"))
+    ripple(surface, x, end, age)
+
+
+def _contacts(surface: pygame.Surface, tiles: TileMap, water: WaterState,
+              ox: int, oy: int, top: int, crest: pygame.Surface) -> None:
+    """Dalga yalnız açık aralıklarda. Savak değişince yeni kenar hemen görünür."""
+    row = round(water.level) // TILE_SIZE
+    left = ox // TILE_SIZE
+    right = (ox + INTERNAL_WIDTH - 1) // TILE_SIZE
+    batch = []
+    foam = []
+    for tx in range(left, right + 1):
+        if tiles.is_solid(tx, row):
+            continue
+        x = tx * TILE_SIZE - ox
+        batch.append((crest, (x, top - 2), (tx * TILE_SIZE % PERIOD, 0, TILE_SIZE, 15)))
+        for side in (-1, 1):
+            if tiles.is_solid(tx + side, row):
+                edge = x + (TILE_SIZE if side > 0 else 0)
+                width = 4 + (water.frame // 6 + tx) % 4
+                foam.append((edge - width if side > 0 else edge, top - 1, width, 2))
+        if tx % DRIP_SPACING == 3:
+            ceiling = row - 1
+            while ceiling >= 0 and not tiles.is_solid(tx, ceiling):
+                ceiling -= 1
+            if ceiling >= 0:
+                draw_drip(surface, x + 8, (ceiling + 1) * TILE_SIZE - oy, top,
+                          (water.frame + tx * 17) % 127, 127)
+    surface.blits(batch, doreturn=False)
+    for rect in foam:
+        surface.fill(palette.color("echo_bright"), rect)
 
 
 def _draw_reflection(surface: pygame.Surface, top: int, frame: int) -> None:
@@ -194,40 +306,36 @@ def _draw_reflection(surface: pygame.Surface, top: int, frame: int) -> None:
     surface.blit(reflection, (0, top))
 
 
-def draw(surface: pygame.Surface, offset: tuple[int, int],
-         water: WaterState) -> None:
-    """Su kutlesi + dalgali yuzey.
-
-    Yuzeyin **uzerine** degil, altina ciziliyor ve yari saydam: icindeki
-    aktorler gorunmeye devam etmeli, yoksa oyuncu suya girince kayboluyor.
-    """
+def draw(surface: pygame.Surface, offset: tuple[int, int], water: WaterState,
+         tiles: TileMap | None = None, feet: tuple[float, float] | None = None,
+         height: int = 0) -> None:
+    """Dünya koordinatına sabit su. Kamera su altındayken sahte ufuk çizilmez."""
     ox, oy = offset
-    top = int(round(water.level)) - oy
+    top = round(water.level) - oy
     if top >= INTERNAL_HEIGHT:
         return
-    top = max(-4, top)
-    depth = INTERNAL_HEIGHT - top
-    if depth <= 0:
-        return
-
+    phase = water.frame // 5 % PHASES
     _draw_reflection(surface, top, water.frame)
-    surface.blit(_body_layer(), (0, top))
-
-    # Yuzey cizgisi dalgali - duz bir cizgi "su" degil "zemin" gibi
-    # okunuyordu. Dalga tam sayiya yuvarlaniyor (CLAUDE.md 9).
-    bright = palette.color("abyss_light")
-    pale = palette.color("echo")
-    for x in range(INTERNAL_WIDTH):
-        world_x = x + ox
-        wave = math.sin((world_x + water.frame * 0.6) * 0.09) * WATER_SURFACE_WAVE
-        y = top + int(round(wave))
-        surface.fill(bright, (x, y, 1, 1))
-        if (world_x + water.frame // 3) % 7 == 0:
-            surface.fill(pale, (x, y + 1, 1, 1))
-    # Genis ve seyrek dalga izleri; su altindaki aktorleri ortmez.
-    for index in range(7):
-        world_x = index * 83 + water.frame // 5
-        x = (world_x - ox) % (INTERNAL_WIDTH + 24) - 12
-        y = top + 7 + index % 3 * 5
-        if 0 <= y < INTERNAL_HEIGHT:
-            surface.fill(bright, (x, y, 8 + index % 4, 1))
+    layer = _layer(phase)
+    starts = range(-(ox % PERIOD), INTERNAL_WIDTH, PERIOD)
+    surface.blits([(layer, (x, top)) for x in starts], doreturn=False)
+    if top < 0:
+        # Kamera dalarsa altta kalan boşluğa son derinlik tonunu uzat.
+        deep = _draw_cache.get("deep")
+        if deep is None:
+            deep = pygame.Surface((INTERNAL_WIDTH, INTERNAL_HEIGHT),
+                                  pygame.SRCALPHA).convert_alpha()
+            deep.fill((*palette.color("abyss"), 65))
+            _draw_cache["deep"] = deep
+        surface.blit(deep, (0, max(0, INTERNAL_HEIGHT + top)))
+    if top < -2:
+        return
+    crest = _crest(phase)
+    if tiles is None:
+        surface.blits([(crest, (x, top - 2)) for x in starts], doreturn=False)
+    else:
+        _contacts(surface, tiles, water, ox, oy, top, crest)
+    if feet and 0 <= feet[1] - water.level <= height:
+        x = round(feet[0]) - ox
+        ripple(surface, x, top + 1, water.frame % 24)
+        ripple(surface, x, top + 2, (water.frame + 12) % 24)

@@ -100,9 +100,17 @@ def measure_target(name: str, body: str | None = None) -> Target:
     sarkiyor: olcu boyu 30 yerine 33, ayak satirini 35 yerine 38 buluyordu
     - AI Rey kilici alinca %10 buyuyor ve zemine 3 piksel gomuluyordu.
     """
+    if name == "keeper":
+        from src.entities.candle_keeper import procedural_body
+        frame = procedural_body()
+        return _measure(frame.get_size(), frame)
     from src.art.animation import CHARACTERS, build_animation
     cell = build_animation(CHARACTERS[name], "idle", shadow=False)[0].get_size()
     frame = build_animation(CHARACTERS[body or name], "idle", shadow=False)[0]
+    return _measure(cell, frame)
+
+
+def _measure(cell: tuple[int, int], frame: pygame.Surface) -> Target:
     mask = pygame.surfarray.array_alpha(frame).T > 0
     ys, _xs = np.nonzero(mask)
     top, bottom = int(ys.min()), int(ys.max())
@@ -292,7 +300,8 @@ def _grey_band(rgb: np.ndarray, band: tuple[int, int], target: tuple[int, int],
 
 
 def _mode_downscale(big_rgb: np.ndarray, big_alpha: np.ndarray, width: int,
-                    height: int, k: int) -> tuple[np.ndarray, np.ndarray]:
+                    height: int, k: int, accent: float = ACCENT_WEIGHT
+                    ) -> tuple[np.ndarray, np.ndarray]:
     """Her blokta EN SIK palet rengi - ortalama gozu, kemeri camurlastiriyordu.
 
     Once butun ornekler palete cekiliyor, sonra blok icindeki opak
@@ -312,11 +321,11 @@ def _mode_downscale(big_rgb: np.ndarray, big_alpha: np.ndarray, width: int,
             values = values[values >= 0]
             if values.size == 0:
                 continue
-            out_rgb[y, x] = _pick(values)
+            out_rgb[y, x] = _pick(values, accent)
     return out_rgb, (coverage * 255).astype(np.uint8)
 
 
-def _pick(values: np.ndarray) -> tuple[int, int, int]:
+def _pick(values: np.ndarray, accent: float = ACCENT_WEIGHT) -> tuple[int, int, int]:
     """Kontrasta duyarli mod: blok ortalamasindan uzak renk daha agir sayilir.
 
     Saf mod ince parlak ayrintiyi (goz, damar, toka) azinlikta kaldigi icin
@@ -328,7 +337,7 @@ def _pick(values: np.ndarray) -> tuple[int, int, int]:
     colours = np.stack([(uniq >> 16) & 255, (uniq >> 8) & 255, uniq & 255], axis=1)
     mean = (colours * counts[:, None]).sum(axis=0) / counts.sum()
     distance = np.sqrt(((colours - mean) ** 2).sum(axis=1))
-    score = counts * (1.0 + ACCENT_WEIGHT * distance / 255.0)
+    score = counts * (1.0 + accent * distance / 255.0)
     best = colours[score.argmax()]
     return int(best[0]), int(best[1]), int(best[2])
 
@@ -365,15 +374,21 @@ def _noise_floor(rgb: np.ndarray, background: np.ndarray) -> float:
 
 
 def _frames(source: Path, rows: int, cols: int, count: int,
-            measure: str = "govde") -> list[Frame]:
+            measure: str = "govde", start: int = 0,
+            bounds: dict[int, tuple[int, int, int, int]] | None = None) -> list[Frame]:
     """`measure="maske"`: govde = butun figur (eski yontem, `Options.measure`)."""
     rgb, _alpha = to_arrays(load(source))
     background = background_colour(rgb)
     floor = _noise_floor(rgb, background)
     found: list[Frame] = []
     for index, area in cells(rgb, rows, cols):
-        if index >= count:
+        if index < start:
+            continue
+        if index >= start + count:
             break
+        if bounds and index in bounds:
+            left, top, right, bottom = bounds[index]
+            area = (slice(top, bottom), slice(left, right))
         cell_rgb = rgb[area]
         mask = object_mask(cell_rgb, background)
         if not mask.any():
@@ -430,6 +445,26 @@ class Options:
     # tasan satirlar kesilir, kontur kesigi kapatir. Sessiz'in hazirlikta
     # basin ustune kaldirdigi bicak golge elipsiyle 34 piksele cikiyordu.
     max_height: int = 0
+    # Paylaşılan sayfada ilk hücre ve ızgaraya taşan pozların kaynak sınırları.
+    start: int = 0
+    bounds: dict[int, tuple[int, int, int, int]] | None = None
+    accent: float = ACCENT_WEIGHT
+    # Kaynakta büyük çizilen başın payını tüm pozlarda aynı oranda düzelt.
+    head_band: tuple[float, float] | None = None
+
+
+def _head_proportion(frame: Frame, band: tuple[float, float]) -> Frame:
+    """Tepe ve taban sabit kalır, yalnız boyun çizgisi yukarı alınır."""
+    old, new = band
+    top, end = frame.top, frame.bottom + 1
+    rows = np.arange(len(frame.mask))
+    neck = top + (end - top) * new
+    samples = np.interp(rows[top:end], [top, neck, end],
+                        [top, top + (end - top) * old, end])
+    # Yuvarlama son örneği tabanın bir satır altına taşıyabilir.
+    rows[top:end] = samples.round().clip(top, frame.bottom).astype(int)
+    return Frame(frame.rgb[rows], frame.mask[rows], frame.body[rows],
+                 frame.soft[rows], top, frame.bottom)
 
 
 def convert(frame: Frame, scale: float, target: Target, baseline: int,
@@ -441,6 +476,8 @@ def convert(frame: Frame, scale: float, target: Target, baseline: int,
     ziplayis kaybolurdu.
     """
     width, height = target.cell
+    if options.head_band:
+        frame = _head_proportion(frame, options.head_band)
     anchor = _band_center(frame.body, frame.top, frame.bottom - frame.top + 1)
     src_w, src_h = width / scale, height / scale
     # Kontur 1 px disari tasiyor: ayak satiri ve capa konturdan ONCE yerlesir.
@@ -452,8 +489,12 @@ def convert(frame: Frame, scale: float, target: Target, baseline: int,
     if options.grey_band is not None:
         lifted = _grey_band(lifted, options.grey_band, options.grey_target)
     big_rgb, big_alpha = _sample(lifted, alpha, x0, y0, src_w, src_h, width, height, k)
-    small_rgb, small_alpha = DOWNSCALERS[options.method](big_rgb, big_alpha,
-                                                        width, height, k)
+    if options.method == "mod" and options.accent != ACCENT_WEIGHT:
+        small_rgb, small_alpha = _mode_downscale(big_rgb, big_alpha, width, height, k,
+                                                 options.accent)
+    else:
+        small_rgb, small_alpha = DOWNSCALERS[options.method](big_rgb, big_alpha,
+                                                            width, height, k)
     solid = small_alpha >= ALPHA_CUT
     if options.measure == "govde":
         solid = _bridged(frame, lifted, solid, small_rgb,
@@ -497,7 +538,8 @@ def reference_height(source: Path, rows: int, cols: int, count: int,
     olcek oradaki saldiri/hasar pozlarindan olculurse kayar. Hepsi ayni
     karakterin A sayfasindaki bosta boyuna baglaniyor.
     """
-    first = _frames(source, rows, cols, count, (options or Options()).measure)
+    options = options or Options()
+    first = _frames(source, rows, cols, count, options.measure, options.start, options.bounds)
     return int(np.median([f.bottom - f.top + 1 for f in first]))
 
 
@@ -508,7 +550,7 @@ def load_sheet(source: Path, rows: int, cols: int, layout: list[tuple[str, int]]
     # Kontur ust ve altta 1'er piksel ekliyor: govde 2 piksel kisa olculur.
     scale = (target.height - 2) / ref_height
     frames = _frames(source, rows, cols, sum(count for _state, count in layout),
-                     options.measure)
+                     options.measure, options.start, options.bounds)
     result: dict[str, list[pygame.Surface]] = {}
     cursor = 0
     for state, count in layout:

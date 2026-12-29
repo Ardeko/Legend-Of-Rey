@@ -63,7 +63,7 @@ class Chapter08Scene(PlayScene):
     chapter_number = 8
     chapter_name_key = "chapter.fireside"
     postfx_grade = "descent"
-    ambience_preset = "dust"
+    ambience_preset = "ember"
 
     def setup(self) -> None:
         self.tilemap = TileMap(LEVEL.terrain_rows)

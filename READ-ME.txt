@@ -88,8 +88,8 @@ Settings include three colour-blind modes, screen-shake and flash
 limits, UI scaling, damage-taken and enemy-speed sliders, auto-combo,
 and a horror setting (full / reduced / off).
 
-Contains fantasy violence, blood, psychological horror and the death
-of a character.
+Contains fantasy violence, blood, strong language (Turkish), psychological
+horror and the death of a character.
 
 
 ===============================================================

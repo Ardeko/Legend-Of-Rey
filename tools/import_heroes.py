@@ -27,6 +27,7 @@ Kullanim:
 
     python tools/import_heroes.py                 # sayfasi tam olan her varyant
     python tools/import_heroes.py rey_armed ardo  # yalniz bunlar
+    python tools/import_heroes.py --palto         # Paltolu Ardo, ara karelerle
 """
 from __future__ import annotations
 
@@ -86,9 +87,9 @@ def base_character(name: str) -> str:
     return name.split("_", 1)[0]
 
 
-def sheet_path(name: str, key: str) -> Path | None:
+def sheet_path(name: str, key: str, source: Path = SOURCE_DIR) -> Path | None:
     for suffix in (".png", ".jpg", ".jpeg", ".webp"):
-        path = SOURCE_DIR / f"{name}_{key}{suffix}"
+        path = source / f"{name}_{key}{suffix}"
         if path.exists():
             return path
     return None
@@ -102,8 +103,9 @@ def interleave(keys: list[pygame.Surface], between: list[pygame.Surface]
     return [frame for pair in zip(keys, between) for frame in pair]
 
 
-def ready(name: str) -> bool:
-    return all(sheet_path(name, key) is not None for key in SHEETS)
+def ready(name: str, source: Path = SOURCE_DIR, tween: bool = False) -> bool:
+    keys = (*SHEETS, TWEEN) if tween else tuple(SHEETS)
+    return all(sheet_path(name, key, source) is not None for key in keys)
 
 
 def options_for(name: str) -> Options:
@@ -112,7 +114,8 @@ def options_for(name: str) -> Options:
 
 
 def import_variant(name: str, out_dir: Path = SPRITE_DIR,
-                   options: Options | None = None) -> dict[str, list[pygame.Surface]]:
+                   options: Options | None = None,
+                   source_dir: Path = SOURCE_DIR) -> dict[str, list[pygame.Surface]]:
     """Uc sayfayi tek olcekle oku, turetilenleri ekle, yaz."""
     ensure_display()
     options = options or options_for(name)
@@ -120,12 +123,12 @@ def import_variant(name: str, out_dir: Path = SPRITE_DIR,
     # sisiriyor (kilicli Rey 33, yumruklu 30) - silah degisince Rey buyumesin.
     target = measure_target(name, body=base_character(name))
     rows, cols = GRID
-    ref = reference_height(sheet_path(name, "A"), rows, cols, SHEETS["A"][0][1], options)
+    ref = reference_height(sheet_path(name, "A", source_dir), rows, cols, SHEETS["A"][0][1], options)
     result: dict[str, list[pygame.Surface]] = {}
     for key, layout in SHEETS.items():
-        result.update(load_sheet(sheet_path(name, key), rows, cols, layout,
+        result.update(load_sheet(sheet_path(name, key, source_dir), rows, cols, layout,
                                  target, ref, options))
-    tween = sheet_path(name, TWEEN)
+    tween = sheet_path(name, TWEEN, source_dir)
     if tween is not None:
         between = load_sheet(tween, rows, cols, SHEETS[TWEENED], target, ref, options)
         for state, frames in between.items():
@@ -139,17 +142,25 @@ def import_variant(name: str, out_dir: Path = SPRITE_DIR,
 def main() -> int:
     parser = argparse.ArgumentParser(description="Rey/Ardo AI seritlerini ice aktarir.")
     parser.add_argument("names", nargs="*", help="varyantlar (bos = sayfasi tam olan hepsi)")
-    parser.add_argument("--cikti", type=Path, default=SPRITE_DIR)
+    parser.add_argument("--cikti", type=Path)
+    parser.add_argument("--palto", action="store_true", help="Paltolu Ardo setini aktar")
     args = parser.parse_args()
-    names = args.names or [n for n in VARIANTS if ready(n)]
-    missing = [n for n in names if not ready(n)]
+    folder = "skins/ardo_coat" if args.palto else ""
+    source = SOURCE_DIR / folder
+    output = args.cikti or SPRITE_DIR / folder
+    names = args.names or ([n for n in VARIANTS if base_character(n) == "ardo"]
+                           if args.palto else [n for n in VARIANTS if ready(n)])
+    missing = [n for n in names if not ready(n, source, args.palto)]
     if missing:
         print(f"!! sayfasi eksik: {', '.join(missing)}")
         return 1
     for name in names:
-        result = import_variant(name, args.cikti)
+        # Paltonun açık deri kıvrımlarına kürk filtresi uygulanmaz.
+        options = Options(own_floor=frozenset({"idle", "jump", "fall"}),
+                          max_height=32, min_part=6, bridge_max=24) if args.palto else None
+        result = import_variant(name, output, options, source)
         print(f"  {name}: {len(result)} durum, {sum(len(v) for v in result.values())} kare")
-    print(f"-> {args.cikti}")
+    print(f"-> {output}")
     return 0
 
 

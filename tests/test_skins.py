@@ -104,7 +104,7 @@ def test_complete() -> None:
     from src.art.animation import ATTACK_POSES
     from tools.import_heroes import SHEETS, TWEENED
     for character, choices in skins.SKINS.items():
-        check(choices[0].key == skins.DEFAULT, f"{character}: ilk secenek varsayilan")
+        check(choices[0].key == (skins.COAT if character == "ardo" else skins.AI), f"{character}: ilk secenek varsayilan")
         for skin in choices:
             if skin.folder is None:
                 continue
@@ -141,7 +141,7 @@ def _pixels(surface: pygame.Surface) -> bytes:
 def test_resolution(game: Game) -> None:
     print("\n--- ayar sprite'i degistiriyor ---")
     settings = game.settings
-    check(settings.get("skin_rey") == skins.AI and settings.get("skin_ardo") == skins.AI,
+    check(settings.get("skin_rey") == skins.AI and settings.get("skin_ardo") == skins.COAT,
           "varsayilan: AI gorunusler", f"{settings.get('skin_rey')}/{settings.get('skin_ardo')}")
     live = animator.Animator("ardo_armed")
     live.play("idle")
@@ -171,7 +171,7 @@ def test_resolution(game: Game) -> None:
     settings.set("skin_ardo", skins.AI)
     check(sprite_override.folder("ardo_armed") == sprite_override.SPRITE_DIR / "ardo_armed",
           "AI: kok klasor")
-    check(skins.set_active("ardo", "yok_boyle") is False and skins.active("ardo") == skins.AI,
+    check(skins.set_active("ardo", "yok_boyle") is True and skins.active("ardo") == skins.COAT,
           "bilinmeyen anahtar varsayilan")
 
 
@@ -184,7 +184,7 @@ def test_load_validation() -> None:
     raw["skin_rey"] = skins.CLASSIC
     path.write_text(json.dumps(raw), encoding="utf-8")
     loaded = settings_mod.Settings()
-    check(loaded.get("skin_ardo") == skins.AI, "bilinmeyen gorunus varsayilana dustu",
+    check(loaded.get("skin_ardo") == skins.COAT, "bilinmeyen gorunus varsayilana dustu",
           str(loaded.get("skin_ardo")))
     check(loaded.get("skin_rey") == skins.CLASSIC, "gecerli gorunus korundu")
     raw["skin_rey"] = skins.AI
@@ -209,12 +209,12 @@ def test_silhouettes(game: Game) -> None:
             a, b = _mask("rey"), _mask("ardo")
             overlap = a.overlap_area(b, (0, 0))
             diff = 1.0 - overlap / max(1, a.count() + b.count() - overlap)
-            default_pair = rey_skin.key == ardo_skin.key == skins.DEFAULT
+            default_pair = rey_skin.key == skins.AI and ardo_skin.key in (skins.COAT, skins.AI)
             floor = SILHOUETTE_FLOOR if default_pair else SILHOUETTE_FLOOR_CHOSEN
             check(diff >= floor, f"rey:{rey_skin.key} / ardo:{ardo_skin.key}",
                   f"%{diff * 100:.1f} (esik %{floor * 100:.0f})")
     game.settings.set("skin_rey", skins.AI)
-    game.settings.set("skin_ardo", skins.AI)
+    game.settings.set("skin_ardo", skins.COAT)
 
 
 # --- Ekran ------------------------------------------------------------------
@@ -242,24 +242,27 @@ def test_screen_flow(game: Game) -> None:
     check(isinstance(screen, SkinSelectScene), "Ardo onayi gorunus ekranina gitti",
           type(screen).__name__)
     check(not has_save(), "gorunus secilmeden kayit yazilmadi")
-    check(screen.character == "ardo" and len(screen.options) == 3, "Ardo'nun uc gorunusu")
-    check(screen.index == 0, "acik ayar onceden secili (AI)")
+    check(screen.character == "ardo" and len(screen.options) == 4, "Ardo'nun dort gorunusu")
+    check(screen.index == 0, "acik ayar onceden secili (Paltolu)")
 
+    _shot(game, "select_ardo_coat.png")
     frame(game, Action.RIGHT)
-    check(screen.index == 1, "sag ok: Sakalli", str(screen.index))
+    check(screen.index == 1, "sag ok: Kurklu", str(screen.index))
     frame(game, Action.RIGHT)
-    check(screen.index == 2, "sag ok: Klasik", str(screen.index))
+    check(screen.index == 2, "sag ok: Sakalli", str(screen.index))
     frame(game, Action.RIGHT)
-    check(screen.index == 2, "sonda kaliyor")
+    check(screen.index == 3, "sag ok: Klasik", str(screen.index))
+    frame(game, Action.RIGHT)
+    check(screen.index == 3, "sonda kaliyor")
     for _ in range(60):
         frame(game)
     _shot(game, "select_ardo_classic.png")
-    check(game.settings.get("skin_ardo") == skins.AI, "onaydan once ayar degismedi")
+    check(game.settings.get("skin_ardo") == skins.COAT, "onaydan once ayar degismedi")
 
     frame(game, Action.CANCEL)
     game.scenes._flush()
     check(isinstance(game.scenes.current, CharacterSelectScene), "geri: karakter secimine")
-    check(game.settings.get("skin_ardo") == skins.AI and not has_save(),
+    check(game.settings.get("skin_ardo") == skins.COAT and not has_save(),
           "geri: ayar ve kayit ayni")
 
     select = game.scenes.current
@@ -270,7 +273,8 @@ def test_screen_flow(game: Game) -> None:
     frame(game, Action.LEFT)
     frame(game, Action.RIGHT)
     frame(game, Action.RIGHT)
-    check(screen.index == 2, "yeniden Klasik")
+    frame(game, Action.RIGHT)
+    check(screen.index == 3, "yeniden Klasik")
     # Kol: onay A dugmesi (yon tuslari kolda hat/eksen, dugme degil).
     frame(game, Action.CONFIRM, pad=True)
     game.scenes._flush()
@@ -281,7 +285,7 @@ def test_screen_flow(game: Game) -> None:
           "kayit kuruldu (Ardo, 120 can)")
     check(isinstance(game.scenes.current, ArdoPrologue), "prolog basladi",
           type(game.scenes.current).__name__)
-    game.settings.set("skin_ardo", skins.AI)
+    game.settings.set("skin_ardo", skins.COAT)
 
     print("\n--- fare ---")
     game.scenes.set_root(SkinSelectScene, transition=False, character="rey")
@@ -338,6 +342,8 @@ def test_settings_rows(game: Game) -> None:
                             if key == "settings.tab_character")
     scene.row = keys.index("skin_ardo")
     scene._adjust(1)
+    check(game.settings.get("skin_ardo") == skins.AI, "Kurklu secilebiliyor")
+    scene._adjust(1)
     check(game.settings.get("skin_ardo") == skins.AI_V1, "satirdan degisiyor",
           str(game.settings.get("skin_ardo")))
     for _ in range(40):
@@ -363,7 +369,7 @@ def test_settings_rows(game: Game) -> None:
             span = scene.tabs.tab_rect(index).width
             check(width <= span - 4, f"{language}: sekme '{t(key)}' sigiyor", f"{width} <= {span - 4}")
     i18n.set_language("tr")
-    game.settings.set("skin_ardo", skins.AI)
+    game.settings.set("skin_ardo", skins.COAT)
 
 
 def test_ingame(game: Game) -> None:
@@ -372,7 +378,7 @@ def test_ingame(game: Game) -> None:
     from src.scenes.chapter05 import Chapter05Scene
     from src.scenes.play import PlayScene
     from src.systems.save import SaveData
-    for skin in (skins.CLASSIC, skins.AI_V1):
+    for skin in (skins.CLASSIC, skins.AI_V1, skins.COAT):
         game.settings.set("skin_ardo", skin)
         game.scenes.set_root(Chapter05Scene, transition=False, character="ardo")
         game.scenes._flush()
@@ -392,7 +398,7 @@ def test_ingame(game: Game) -> None:
               f"{skin}: oyuncu {name} dogru setten", "AI serit" if expected else "prosedurel")
         surface = _shot(game, f"ingame_ardo_{skin}.png")
         check(surface.get_bounding_rect().width > 0, f"{skin}: sahne cizildi")
-    game.settings.set("skin_ardo", skins.AI)
+    game.settings.set("skin_ardo", skins.COAT)
 
 
 def main() -> int:

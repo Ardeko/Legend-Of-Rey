@@ -75,12 +75,15 @@ def render(surface: pygame.Surface, offset: tuple[int, int],
     dark_alpha = int(255 * (1.0 - max(0.0, min(1.0, visibility))))
     mask.fill((*palette.color(_DARK_NAME), dark_alpha))
 
+    holes = []
     for source in light.all_sources():
         radius = int(source.radius)
         if radius <= 0:
             continue
-        hole = _hole(radius)
-        mask.blit(hole, (int(source.x - ox - radius), int(source.y - oy - radius)),
-                  special_flags=pygame.BLEND_RGBA_SUB)
+        x, y = round(source.x - ox), round(source.y - oy)
+        if x < -radius or x >= width + radius or y < -radius or y >= height + radius:
+            continue
+        holes.append((_hole(radius), (x - radius, y - radius), None, pygame.BLEND_RGBA_SUB))
+    mask.blits(holes, doreturn=False)
 
     surface.blit(mask, (0, 0))

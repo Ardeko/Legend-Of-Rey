@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -46,8 +47,20 @@ from tools.import_frames import (  # noqa: E402
 
 SOURCE_DIR = ROOT / "assets" / "source" / "sprites" / "cast"
 GRID = (4, 4)
+GRIDS = {"keeper": (2, 2), "watcher": (2, 2), "villager": (6, 6)}
+# Satır sırası kaynak görsele ait, oyundaki tohum sırası değişebilir.
+VILLAGE_ROWS = ("villager", "villager_worker", "villager_scarf",
+                "villager_linen", "villager_red", "villager_elder")
 GUARD = [("idle", 4), ("run", 4), ("tell", 4), ("attack1", 2), ("hurt", 1), ("death", 1)]
 CAST: dict[str, list[tuple[str, int]]] = {
+    "rotted_one": [("idle", 4), ("run", 4), ("attack1", 3), ("attack3", 1),
+                   ("jump", 1), ("hurt", 1), ("death", 2)],
+    "gaoler": [("idle", 4), ("run", 4), ("attack1", 4), ("attack3", 2),
+               ("hurt", 1), ("death", 1)],
+    "watcher": [("idle", 4)],
+    # Bekçi sabit durur. Gözler ve yerdeki mumlar ayrı çizilir.
+    "keeper": [("idle", 1)],
+    **{name: [("idle", 2), ("run", 4)] for name in VILLAGE_ROWS},
     "shambler": [("idle", 4), ("run", 4), ("tell", 2), ("attack1", 2),
                  ("attack3", 1), ("hurt", 1), ("death", 2)],
     "climber": [("idle", 4), ("run", 4), ("tell", 2), ("attack1", 2),
@@ -90,6 +103,24 @@ BLADE_HEIGHT = 30
 GROUNDED = AIRBORNE | {"idle"}
 DEFAULT = Options(own_floor=GROUNDED)
 OPTIONS: dict[str, Options] = {
+    # Son iki satırda kuyruk, pençe ve balta komşu hücreye taşıyor.
+    "rotted_one": Options(own_floor=GROUNDED, measure="maske", bounds={
+        9: (312, 630, 600, 934), 10: (600, 630, 944, 934),
+        13: (307, 947, 599, 1245), 14: (599, 947, 884, 1245),
+        15: (884, 947, 1254, 1245),
+    }),
+    "gaoler": Options(own_floor=GROUNDED, bounds={
+        10: (630, 630, 938, 923), 12: (0, 925, 310, 1245),
+        14: (624, 947, 886, 1245), 15: (886, 947, 1254, 1245),
+    }),
+    # Küçülürken İzleyen'in iki mor gözü gölgede kaybolmasın.
+    "watcher": Options(measure="maske", own_floor=GROUNDED, accent=25),
+    "keeper": Options(own_floor=GROUNDED, accent=8),
+    # Köylülerin başı kaynakta boyun üçte biri. Kırmızı elbiseyi
+    # aydınlatmak kumaşı ten rengine kaydırıyor.
+    **{name: Options(own_floor=GROUNDED, head_band=(0.34, 0.22),
+                     lift=1.1 if name == "villager_red" else 0.85)
+       for name in VILLAGE_ROWS},
     "spearman": Options(bridge_max=SPEAR_BRIDGE, own_floor=GROUNDED),
     "silent": Options(bridge_max=BLADE_BRIDGE, min_part=SPECK, own_floor=GROUNDED,
                       max_height=BLADE_HEIGHT),
@@ -109,6 +140,11 @@ BODY: dict[str, str] = {"jet": "jet_unarmed"}
 
 # Oyunda gercekten oynatilan durumlar - test bunlarin hepsini arar.
 USED: dict[str, frozenset[str]] = {
+    "rotted_one": frozenset({"idle", "run", "attack1", "attack3", "jump", "hurt", "death"}),
+    "gaoler": frozenset({"idle", "run", "attack1", "attack3", "hurt", "death"}),
+    "watcher": frozenset({"idle"}),
+    "keeper": frozenset({"idle"}),
+    **{name: frozenset({"idle", "run"}) for name in VILLAGE_ROWS},
     "shambler": frozenset({"idle", "run", "tell", "attack1", "attack3", "hurt", "death"}),
     "climber": frozenset({"idle", "run", "tell", "attack1", "fall", "hurt", "death"}),
     "bloated": frozenset({"idle", "run", "tell", "attack1", "death"}),
@@ -127,6 +163,8 @@ USED: dict[str, frozenset[str]] = {
 
 
 def sheet_path(name: str) -> Path | None:
+    if name in VILLAGE_ROWS:
+        name = "villager"
     for suffix in (".png", ".jpg", ".jpeg", ".webp"):
         path = SOURCE_DIR / f"{name}{suffix}"
         if path.exists():
@@ -141,8 +179,12 @@ def import_one(name: str, out_dir: Path = SPRITE_DIR,
     options = options or OPTIONS.get(name, DEFAULT)
     layout = CAST[name]
     source = sheet_path(name)
+    if source is None:
+        raise FileNotFoundError(f"Kaynak sayfa bulunamadı: {name}")
     target = measure_target(name, BODY.get(name))
-    rows, cols = GRID
+    rows, cols = GRIDS.get(source.stem, GRID)
+    if name in VILLAGE_ROWS:
+        options = replace(options, start=VILLAGE_ROWS.index(name) * cols)
     ref = reference_height(source, rows, cols, layout[0][1], options)
     result = load_sheet(source, rows, cols, layout, target, ref, options)
     write_strips(result, out_dir / name, target.cell)

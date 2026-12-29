@@ -372,7 +372,7 @@ class SettingsScene(Scene):
                           if setting == key), None)
         if character is None:
             return None
-        skin = skins.find(character, self.settings.get(key, skins.DEFAULT))
+        skin = skins.find(character, self.settings.get(key))
         cache_key = (character, skin.key)
         if cache_key not in self._skin_previews:
             from src.ui.skin_select import SkinPreview, preview_sprite

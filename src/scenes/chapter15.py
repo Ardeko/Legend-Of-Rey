@@ -57,9 +57,10 @@ from src.ui.i18n import t
 from src.world import cave_backdrop
 from src.world.pickups import Chest
 from src.world.rooms.chapter15 import (
-    CHEST_GOLD, DRIP_INTERVAL, GHOST_BONUS, LEVEL, ROOM_STARTS, SECRETS_TOTAL,
+    CHEST_GOLD, DRIP_INTERVAL, FLOOR_TOP, GHOST_BONUS, LEVEL, ROOM_STARTS, SECRETS_TOTAL,
 )
 from src.world.tilemap import TileMap
+from src.world.water import draw_drip
 
 ENEMY_CLASSES = {
     "shambler": "src.entities.enemies.shambler:Shambler",
@@ -552,11 +553,11 @@ class Chapter15Scene(PlayScene):
         ox, oy = offset
         x = int(self.drip.x) - ox
         y = int(self.drip.y) - oy
-        ratio = self.drip_frames / DRIP_INTERVAL
-        size = 1 + int(3 * ratio)
+        floor = FLOOR_TOP * TILE_SIZE - oy
         surface.fill(palette.color("stone_dark"), (x - 3, y - 2, 7, 2))
-        surface.fill(palette.color("echo_bright"),
-                     (x - size // 2, y, max(1, size), max(1, size)))
+        surface.fill(palette.color("echo_dark"), (x - 16, floor - 1, 32, 2))
+        surface.fill(palette.color("echo"), (x - 11, floor - 1, 9, 1))
+        draw_drip(surface, x, y, floor - 2, self.drip_frames, DRIP_INTERVAL)
 
     def _draw_sleepers(self, surface: pygame.Surface, offset) -> None:
         """Uyku ve **kimildanma** gorunur.
