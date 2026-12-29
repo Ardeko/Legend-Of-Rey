@@ -7,7 +7,23 @@ Okuma sırası: **1) `CLAUDE.md`** (bağlayıcı kurallar — anayasa) → **2) 
 dosya** (nerede kaldık) → 3) gerekirse `docs/` altındaki ilgili tasarım
 belgesi.
 
-Son güncelleme: **29.12.2026** (r12: çevre 2. tur, ışık huzmeleri, 23 ara sahne fonu; r11: kadro AI, Paltolu Ardo varsayılan, B5 su + çevre, argo/romantik diyalog, Kalachev küfrü; sürüm **x** — exe, müziksiz; r10: görünüş seçimi — Rey 2, Ardo 3 tam set; karakter seçiminden sonra "Nasıl görünmek istersin?" + Ayarlar > KARAKTER; r9: Ardo paltoyla başlıyor — set Codex kotasını bekliyor; kıyafet sistemi iptal; r8: Faz 5 ayarları gerçekten işliyor — otomatik combo, hasar sayıları, arayüz boyutu, ipucu kartı, kol simgeleri; r7: AI kadro, bitirici yaldızı, ara kareler, arayüz ışıması; büyük geçiş — `docs/plan-buyuk-gecis.md`) · Ardeko Studios · Arda Güner
+Son güncelleme: **29.12.2026** (r13: süs huzmeleri parlak; r12: çevre 2. tur, ışık huzmeleri, 23 ara sahne fonu; r11: kadro AI, Paltolu Ardo varsayılan, B5 su + çevre, argo/romantik diyalog, Kalachev küfrü; sürüm **x** — exe, müziksiz; r10: görünüş seçimi — Rey 2, Ardo 3 tam set; karakter seçiminden sonra "Nasıl görünmek istersin?" + Ayarlar > KARAKTER; r9: Ardo paltoyla başlıyor — set Codex kotasını bekliyor; kıyafet sistemi iptal; r8: Faz 5 ayarları gerçekten işliyor — otomatik combo, hasar sayıları, arayüz boyutu, ipucu kartı, kol simgeleri; r7: AI kadro, bitirici yaldızı, ara kareler, arayüz ışıması; büyük geçiş — `docs/plan-buyuk-gecis.md`) · Ardeko Studios · Arda Güner
+
+## 29.12.2026-r13 — Süs huzmeleri parlak
+
+Arda: *"süs hüzmeleri parlak olsun"*, sonuca da *"beğendim"* dedi.
+
+- Süs huzmeleri artık B11 parlaklığına yakın.
+  - Görünüm: parlak çekirdek, zeminde ışık havuzu, görünür toz.
+  - Tema rengi korundu.
+- B11'in bulmaca ışığı artık yalnız renkle değil, hareketle de ayrılıyor (CLAUDE.md: tehlike ya da etkileşim tek başına renkle anlatılmaz).
+  - Kaynakta nabız gibi atan bir elmas, zeminde iki keskin işaret.
+  - Bulmaca mantığı değişmedi.
+- Kare süresi: B5 +%0,6, B13 +%3, B14 −%6.
+- Testler:
+  - `tests/test_chapter_shafts.py` artık parlaklığı ve bulmaca ışığının renkten başka bir şeyle de ayrıldığını denetliyor.
+  - Tam süit 98/98.
+- Kanıt: `build/testshots/cevre2/huzme_parlak.png`.
 
 ## 29.12.2026-r12 — Çevre 2. tur, ışık huzmeleri, ara sahne fonları
 

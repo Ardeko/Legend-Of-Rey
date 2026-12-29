@@ -161,9 +161,10 @@ class PlayScene(Scene):
         self.toast_frames = 0
         self.total_hits = 0
 
-        # Damlalar ve B11 bulmaca huzmesi için ayrılan sabit pay.
+        # Damlalar ve B1/B11 huzmeleri için ayrılan sabit pay.
         self._shaft_motes = 0
-        reserved_slots = {5: 4, 7: 4, 11: light_shaft.MOTE_COUNT, 15: 1}.get(self.chapter_number, 0)
+        reserved_slots = {1: light_shaft.MOTE_COUNT, 5: 4, 7: 4,
+                          11: light_shaft.MOTE_COUNT, 15: 1}.get(self.chapter_number, 0)
         self.particles = ParticleField(MAX_PARTICLES - reserved_slots)
         # Dusen altin (docs/ekonomi-uretim.md §1) - sahneye ait, global yok.
         self._loot_rng = random.Random()

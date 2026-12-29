@@ -194,10 +194,10 @@ def draw(surface: pygame.Surface, offset, frame: int,
             _draw_house(surface, frame, x, base, width, height, dawn)
             _draw_inn_sign(surface, frame, x, base, width, height)
         elif kind == "well":
-            # Kuyu ağzına düşen ay ışığı. Köyün kendi tozu huzmeden de geçer.
+            # Kuyu ağzına düşen ay ışığı. Gece tozu için pay PlayScene içinde ayrılır.
             light_shaft.draw(surface, (0, 0), x + width//2, 0, base-height,
                              frame, tone="gold" if dawn else "stone_light",
-                             style="sky", budget=0)
+                             style="sky", budget=0 if dawn else light_shaft.MOTE_COUNT)
             _draw_well(surface, frame, x, base, width, height)
         elif kind == "bellframe":
             _draw_bellframe(surface, x, base, width, height)

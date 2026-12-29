@@ -12,6 +12,7 @@ turuyor, rastgele sayi yok.
 """
 from __future__ import annotations
 
+import math
 from functools import lru_cache
 
 import numpy as np
@@ -26,12 +27,24 @@ SHAFT_TOP_WIDTH = 12      # catlakta
 SHAFT_PEAK = 0.26         # merkez cizgideki isik gucu (0..1)
 POOL_RADIUS = 26          # zemindeki isik havuzu
 POOL_PEAK = 0.30
+PULSE_PERIOD = 150  # 60 kare/s ile bir nefes 2,5 saniye
 MOTE_COUNT = 5
 MOTE_PERIOD = 240         # bir zerrenin tepeden zemine inme suresi (kare)
 
 
 def clear_cache() -> None:
     _shaft.cache_clear()
+    _gain.cache_clear()
+
+
+@lru_cache(maxsize=16)
+def _gain(tone: str) -> float:
+    """Rengi koruyarak sütun ve havuzun parlaklığını B11'e yaklaştır."""
+    def luma(name: str) -> int:
+        r, g, b = palette.color(name)
+        return 30*r + 59*g + 11*b
+
+    return luma("bone") / max(1, luma(tone))
 
 
 @lru_cache(maxsize=256)
@@ -40,12 +53,15 @@ def _shaft(height: int, tone: str = "bone", style: str = "puzzle") -> pygame.Sur
     colour = np.array(palette.color(tone), dtype=np.float32)
     width = {"rift": 22, "sky": 86, "bars": 58, "well": 68}.get(style, SHAFT_WIDTH)
     opening = {"rift": 5, "sky": 14, "bars": 24, "well": 29}.get(style, SHAFT_TOP_WIDTH)
-    peak = SHAFT_PEAK if style == "puzzle" else 0.16
+    peak = SHAFT_PEAK * _gain(tone)
     xs = np.arange(width, dtype=np.float32) - (width - 1) * 0.5
     t = np.arange(height, dtype=np.float64) / max(1, height - 1)
     half = ((opening + (width - opening) * t) * .5).astype(np.float32)
     distance = np.abs(xs[:, None]) / half
     across = np.clip(1.0 - distance, 0.0, 1.0) ** 1.5
+    if style != "puzzle":
+        # İnce yarıkta da merkezdeki iki piksel doğrudan ışık alır.
+        across = np.maximum(across, np.clip(1.1 - distance * .95, 0, 1) ** 2)
     if style in ("bars", "grate"):
         # Kirişle birlikte genişleyen parmaklık gölgeleri.
         across *= np.where((distance * 3 + .5) % 1 < .25, .21, 1.0)
@@ -71,17 +87,36 @@ def draw(surface: pygame.Surface, offset: tuple[int, int], x: float,
     beam = _shaft(height, tone, style)
     surface.blit(beam, (sx - beam.get_width() // 2, sy),
                  special_flags=pygame.BLEND_RGB_ADD)
+    pulse = 0.0
+    if style == "puzzle":
+        pulse = .5 - .5 * math.cos(math.tau * frame / PULSE_PERIOD)
     pool = radial_glow(POOL_RADIUS, palette.color(tone),
-                       peak=POOL_PEAK if style == "puzzle" else .14)
+                       peak=POOL_PEAK * _gain(tone) + .12 * pulse)
     floor_y = int(floor) - oy
     surface.blit(pool, (sx - POOL_RADIUS, floor_y - POOL_RADIUS),
                  area=pygame.Rect(0, 0, POOL_RADIUS * 2, POOL_RADIUS),
                  special_flags=pygame.BLEND_RGB_ADD)
     _source(surface, sx, sy, style, tone)
-    count = min(max(0, budget), MOTE_COUNT if style == "puzzle" else 3)
-    _draw_motes(surface, sx, sy, height, frame, count,
-                "stone_light" if style == "puzzle" else "stone")
+    if style == "puzzle":
+        _puzzle_mark(surface, sx, floor_y, pulse)
+    # Uzun kuyuda ekran başına aynı yoğunluk. Bütçe aşılırsa önce toz azalır.
+    count = min(max(0, budget), MOTE_COUNT * max(1, height // 200))
+    _draw_motes(surface, sx, sy, height, frame, count, "stone_light")
     return count
+
+
+def _puzzle_mark(surface: pygame.Surface, x: int, floor: int, pulse: float) -> None:
+    """Yalnızca B11. Baklava ve iki uç, durağan karede de havuzu ayırır."""
+    y = floor - 9
+    radius = 4 + round(3 * pulse)
+    edge = palette.color("bone")
+    pygame.draw.lines(surface, edge, True, [(x, y-radius), (x+radius, y),
+                                           (x, y+radius), (x-radius, y)])
+    surface.fill(palette.color("white_flash"), (x-1, y-1, 3, 3))
+    for side in (-1, 1):
+        tip = x + side * (SHAFT_WIDTH // 2 - 1)
+        pygame.draw.lines(surface, edge, False, [(tip, floor-5), (tip, floor-2),
+                                                (tip-side*6, floor-2)])
 
 
 def _source(surface: pygame.Surface, x: int, y: int, style: str, tone: str) -> None:
@@ -144,6 +179,7 @@ def draw_decor(surface: pygame.Surface, offset: tuple[int, int], chapter: int,
         return 0
     tone, style, *bands = _OPENINGS[chapter]
     used = 0
+    budget = max(0, budget)
     for top, floor, columns in bands:
         bottom = floor * TILE_SIZE
         if water_y is not None:
