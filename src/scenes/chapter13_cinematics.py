@@ -239,7 +239,7 @@ class CageCinematic(_Chapter13Cinematic):
     def draw_stage_background(self, surface: pygame.Surface, panel: Panel,
                               progress: float,
                               offset: tuple[int, int]) -> None:
-        _draw_cellblock(surface, self.frame)
+        _draw_cellblock(self, surface)
 
 
 # --- Ara Sahne 2: "Isaret" ----------------------------------------------------
@@ -286,7 +286,7 @@ class MarkCinematic(_Chapter13Cinematic):
     def draw_stage_background(self, surface: pygame.Surface, panel: Panel,
                               progress: float,
                               offset: tuple[int, int]) -> None:
-        _draw_cellblock(surface, self.frame, bars=False)
+        _draw_cellblock(self, surface, bars=False)
         _draw_wall_mark(surface, self.frame, panel.name)
 
 
@@ -353,7 +353,7 @@ class GaolerCinematic(_Chapter13Cinematic):
     def draw_stage_background(self, surface: pygame.Surface, panel: Panel,
                               progress: float,
                               offset: tuple[int, int]) -> None:
-        _draw_cellblock(surface, self.frame)
+        _draw_cellblock(self, surface)
 
 
 # --- Ara Sahne 4: "Kapi" ------------------------------------------------------
@@ -409,11 +409,11 @@ class GateCinematic(_Chapter13Cinematic):
     def draw_stage_background(self, surface: pygame.Surface, panel: Panel,
                               progress: float,
                               offset: tuple[int, int]) -> None:
-        _draw_cellblock(surface, self.frame, empty_cage=True)
+        _draw_cellblock(self, surface, empty_cage=True)
 
 
 # --- Ortak arka plan -----------------------------------------------------------
-def _draw_cellblock(surface: pygame.Surface, frame: int, bars: bool = True,
+def _draw_cellblock(scene: StagedScene, surface: pygame.Surface, bars: bool = True,
                     empty_cage: bool = False) -> None:
     """Hucre blogu - Bolum 13'un tek mekani.
 
@@ -422,33 +422,40 @@ def _draw_cellblock(surface: pygame.Surface, frame: int, bars: bool = True,
     (`chapter10_cinematics._draw_fork`) organikti; burasi insan
     yapimi, ve fark bir bakista anlasilmali.
     """
-    surface.fill(palette.color("ink"))
+    if not scene.draw_plate(surface, "gaol"):
+        surface.fill(palette.color("ink"))
 
-    # Arka duvar - tas siralari.
-    back = palette.color("stone_darkest")
-    for y in range(40, GROUND_Y, 14):
-        surface.fill(back, (0, y, INTERNAL_WIDTH, 11))
-        for x in range((y // 14 % 2) * 16, INTERNAL_WIDTH, 32):
-            surface.fill(palette.color("ink_soft"), (x, y, 2, 11))
+        # Arka duvar - tas siralari.
+        back = palette.color("stone_darkest")
+        for y in range(40, GROUND_Y, 14):
+            surface.fill(back, (0, y, INTERNAL_WIDTH, 11))
+            for x in range((y // 14 % 2) * 16, INTERNAL_WIDTH, 32):
+                surface.fill(palette.color("ink_soft"), (x, y, 2, 11))
 
     if bars:
         # Hucre parmakliklari - duzenli, sonsuz.
         bar = palette.color("stone_dark")
         for x in range(24, INTERNAL_WIDTH, 26):
-            surface.fill(bar, (x, 52, 3, GROUND_Y - 52))
+            # Acik kapidan arkadaki hucre gorunur.
+            bottom = 78 if scene.plate_drawn and empty_cage and 250 < x < 294 else GROUND_Y
+            surface.fill(bar, (x, 52, 3, bottom - 52))
         surface.fill(bar, (0, 50, INTERNAL_WIDTH, 4))
 
     if empty_cage:
         # Acik ve bos bir kapi - bolumun son goruntusu.
-        surface.fill(palette.color("ink"), (250, 78, 44, GROUND_Y - 78))
-        glow = 0.5 + 0.5 * math.sin(frame * 0.05)
+        if scene.plate_drawn:
+            surface.fill(palette.color("stone_dark"), (248, 76, 48, 2))
+        else:
+            surface.fill(palette.color("ink"), (250, 78, 44, GROUND_Y - 78))
+        glow = 0.5 + 0.5 * math.sin(scene.frame * 0.05)
         edge = tuple(int(c * glow) for c in palette.color("ember_dark"))
         surface.fill(edge, (250, 78, 2, GROUND_Y - 78))
         surface.fill(edge, (292, 78, 2, GROUND_Y - 78))
 
-    surface.fill(palette.color("ink_soft"),
-                 (0, GROUND_Y, INTERNAL_WIDTH, INTERNAL_HEIGHT - GROUND_Y))
-    surface.fill(palette.color("stone_dark"), (0, GROUND_Y, INTERNAL_WIDTH, 1))
+    if not scene.plate_drawn:
+        surface.fill(palette.color("ink_soft"),
+                     (0, GROUND_Y, INTERNAL_WIDTH, INTERNAL_HEIGHT - GROUND_Y))
+        surface.fill(palette.color("stone_dark"), (0, GROUND_Y, INTERNAL_WIDTH, 1))
 
 
 def _draw_wall_mark(surface: pygame.Surface, frame: int, panel: str) -> None:

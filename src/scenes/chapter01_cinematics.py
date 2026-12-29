@@ -213,6 +213,8 @@ class SwordCinematic(StagedScene):
         Sahne koyde geciyor ve oraya ait gorunmeli; ayri bir "sinematik
         arka plani" cizmek ani oyundan koparirdi.
         """
+        if self.draw_plate(surface, "village"):
+            return
         surface.fill(palette.color("abyss_dark"))
         # Yildizlar - `chapter01.draw_background` ile ayni desen.
         for index in range(48):

@@ -556,7 +556,7 @@ class Chapter13Scene(PlayScene):
         # Karanlik **yalnizca arenada**: kovalamaca odalarinin sorusu
         # gorunurluk degil zaman. Gerekce modul basliginda.
         if self.room == "zindan":
-            lighting.render(surface, offset, self.light)
+            lighting.render(surface, offset, self.light, chapter=13)
 
     def _draw_gate(self, surface: pygame.Surface, offset,
                    gate: TimeGate) -> None:

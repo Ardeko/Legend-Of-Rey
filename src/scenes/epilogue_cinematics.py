@@ -163,30 +163,32 @@ class HomecomingFireCinematic(StagedScene):
         if panel.name == "resim":
             self._draw_drawing_wall(surface)
             return
-        village_backdrop.draw_sky(surface, SQUARE_CAMERA_X, self.frame)
-        # Evlerin tabani (B1'de y=192) meydanin karsi yakasina otursun.
-        village_backdrop.draw(surface, (SQUARE_CAMERA_X, 192 - HOUSE_BASE_Y),
-                              self.frame, village_backdrop.NIGHT,
-                              EPILOGUE_SCENERY)
-        surface.fill(palette.color("earth_dark"),
-                     (0, HOUSE_BASE_Y, INTERNAL_WIDTH,
-                      INTERNAL_HEIGHT - HOUSE_BASE_Y))
-        surface.fill(palette.color("earth"),
-                     (0, HOUSE_BASE_Y, INTERNAL_WIDTH, 1))
+        if not self.draw_plate(surface, "village"):
+            village_backdrop.draw_sky(surface, SQUARE_CAMERA_X, self.frame)
+            # Evlerin tabani (B1'de y=192) meydanin karsi yakasina otursun.
+            village_backdrop.draw(surface, (SQUARE_CAMERA_X, 192 - HOUSE_BASE_Y),
+                                  self.frame, village_backdrop.NIGHT,
+                                  EPILOGUE_SCENERY)
+            surface.fill(palette.color("earth_dark"),
+                         (0, HOUSE_BASE_Y, INTERNAL_WIDTH,
+                          INTERNAL_HEIGHT - HOUSE_BASE_Y))
+            surface.fill(palette.color("earth"),
+                         (0, HOUSE_BASE_Y, INTERNAL_WIDTH, 1))
         epilogue_render.draw_bonfire(surface, FIRE_X, GROUND_Y, self.frame,
                                      size=2)
 
     def _draw_drawing_wall(self, surface: pygame.Surface) -> None:
         """Evin duvari, yakindan: kapi, iki yaninda resim; jenerik sagda."""
         scale = WALL_SCALE
-        surface.fill(palette.color("ink_soft"))
-        for row in range(3, INTERNAL_HEIGHT, 4 * scale):
-            surface.fill(palette.color("void"), (0, row, INTERNAL_WIDTH, 1))
-        surface.fill(palette.color("earth_dark"),
-                     (0, WALL_GROUND_Y, INTERNAL_WIDTH,
-                      INTERNAL_HEIGHT - WALL_GROUND_Y))
-        surface.fill(palette.color("earth"),
-                     (0, WALL_GROUND_Y, INTERNAL_WIDTH, 1))
+        if not self.draw_plate(surface, "wall"):
+            surface.fill(palette.color("ink_soft"))
+            for row in range(3, INTERNAL_HEIGHT, 4 * scale):
+                surface.fill(palette.color("void"), (0, row, INTERNAL_WIDTH, 1))
+            surface.fill(palette.color("earth_dark"),
+                         (0, WALL_GROUND_Y, INTERNAL_WIDTH,
+                          INTERNAL_HEIGHT - WALL_GROUND_Y))
+            surface.fill(palette.color("earth"),
+                         (0, WALL_GROUND_Y, INTERNAL_WIDTH, 1))
         door = epilogue_render.door_size(HOUSES[HOME_INDEX])
         door_left, door_right = epilogue_render.draw_door(
             surface, WALL_DOOR_X, WALL_GROUND_Y, door, scale)

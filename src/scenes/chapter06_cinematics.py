@@ -229,7 +229,8 @@ class ArdoEntranceCinematic(StagedScene):
     def draw_stage_background(self, surface: pygame.Surface, panel: Panel,
                               progress: float,
                               offset: tuple[int, int]) -> None:
-        _draw_corner(surface, self.frame)
+        if not self.draw_plate(surface, "guard"):
+            _draw_corner(surface, self.frame)
 
     def draw_stage_foreground(self, surface: pygame.Surface, panel: Panel,
                               progress: float,

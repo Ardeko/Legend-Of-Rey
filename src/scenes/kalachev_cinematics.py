@@ -232,14 +232,18 @@ class KalachevCinematic(StagedScene):
     def draw_stage_background(self, surface: pygame.Surface, panel: Panel,
                               progress: float,
                               offset: tuple[int, int]) -> None:
-        if self.beat == "sighting":
-            cave_backdrop.draw(surface, (0, 0), self.frame)
-        else:
-            surface.fill(palette.color("abyss_dark"))
+        location = {"sighting": "cistern", "meet": "guard", "trap": "trap",
+                    "gate": "gaol", "last": "lair"}[self.beat]
+        if not self.draw_plate(surface, location):
+            if self.beat == "sighting":
+                cave_backdrop.draw(surface, (0, 0), self.frame)
+            else:
+                surface.fill(palette.color("abyss_dark"))
         ground = int(GROUND_Y)
-        surface.fill(palette.color("earth_dark"),
-                     (0, ground, INTERNAL_WIDTH, INTERNAL_HEIGHT - ground))
-        surface.fill(palette.color("earth"), (0, ground, INTERNAL_WIDTH, 1))
+        if not self.plate_drawn:
+            surface.fill(palette.color("earth_dark"),
+                         (0, ground, INTERNAL_WIDTH, INTERNAL_HEIGHT - ground))
+            surface.fill(palette.color("earth"), (0, ground, INTERNAL_WIDTH, 1))
         if self.beat == "sighting":
             stones = tileset.shared()
             for x in range(0, INTERNAL_WIDTH, TILE_SIZE):

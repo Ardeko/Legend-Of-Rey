@@ -109,7 +109,7 @@ class DescentCinematic(StagedScene):
     def draw_stage_background(self, surface: pygame.Surface, panel: Panel,
                               progress: float,
                               offset: tuple[int, int]) -> None:
-        _draw_crypt(surface, self.frame, stairs=panel.name != "giris")
+        _draw_crypt(self, surface, stairs=panel.name != "giris")
 
     def draw_stage_foreground(self, surface: pygame.Surface, panel: Panel,
                               progress: float,
@@ -384,7 +384,7 @@ class PurpleCinematic(StagedScene):
         if panel.name == "karanlik":
             surface.fill(palette.color("void"))
             return
-        _draw_crypt(surface, self.frame, stairs=False)
+        _draw_crypt(self, surface, stairs=False)
         # Duvar karanlikta: yalnizca mesalenin, sonra alevin isigi aciyor.
         dark = pygame.Surface(surface.get_size())
         dark.fill((CRYPT_DARKEN, CRYPT_DARKEN, CRYPT_DARKEN))
@@ -486,45 +486,52 @@ def _draw_still_flame(surface: pygame.Surface, strength: float, flare: float,
 
 
 # --- Ortak arka plan ---------------------------------------------------------
-def _draw_crypt(surface: pygame.Surface, frame: int,
+def _draw_crypt(scene: StagedScene, surface: pygame.Surface,
                 stairs: bool = False) -> None:
     """Mesale Mahzeni - tonozlu tavan, tas duvar, istege bagli basamak.
 
     Bolum 3'un mekani: insan yapimi ve eski. Bolum 7/8'in dogal kaya
     oyugundan farkli olmali, yoksa butun zindan tek bir odaya benziyor.
     """
-    surface.fill(palette.color("ink"))
+    if not scene.draw_plate(surface, "crypt"):
+        surface.fill(palette.color("ink"))
 
-    # Tonoz: tekrarlanan kemerler. Bir magara degil bir **yapi**.
-    arch_colour = palette.color("stone_darkest")
-    for start in range(-20, INTERNAL_WIDTH + 40, 60):
-        for x in range(start, start + 60, 3):
-            t = (x - start) / 60.0
-            top = int(26 + math.sin(t * math.pi) * -18) + 18
-            surface.fill(arch_colour, (x, 0, 3, max(0, top)))
+        # Tonoz: tekrarlanan kemerler. Bir magara degil bir **yapi**.
+        arch_colour = palette.color("stone_darkest")
+        for start in range(-20, INTERNAL_WIDTH + 40, 60):
+            for x in range(start, start + 60, 3):
+                t = (x - start) / 60.0
+                top = int(26 + math.sin(t * math.pi) * -18) + 18
+                surface.fill(arch_colour, (x, 0, 3, max(0, top)))
 
-    # Duvar: yatay tas siralari, kaydirmalı.
-    wall = palette.color("stone_darkest")
-    edge = palette.color("stone_dark")
-    for index, row in enumerate(range(48, GROUND_Y, 11)):
-        surface.fill(wall, (0, row, INTERNAL_WIDTH, 9))
-        surface.fill(edge, (0, row, INTERNAL_WIDTH, 1))
-        offset = 14 if index % 2 else 0
-        for x in range(offset, INTERNAL_WIDTH, 28):
-            surface.fill(edge, (x, row, 1, 9))
+        # Duvar: yatay tas siralari, kaydirmalı.
+        wall = palette.color("stone_darkest")
+        edge = palette.color("stone_dark")
+        for index, row in enumerate(range(48, GROUND_Y, 11)):
+            surface.fill(wall, (0, row, INTERNAL_WIDTH, 9))
+            surface.fill(edge, (0, row, INTERNAL_WIDTH, 1))
+            offset = 14 if index % 2 else 0
+            for x in range(offset, INTERNAL_WIDTH, 28):
+                surface.fill(edge, (x, row, 1, 9))
 
     if stairs:
         # Sagda asagi inen basamaklar - "iniyoruz" bilgisinin sekli.
         for step in range(6):
             x = 250 + step * 18
             y = GROUND_Y + step * 5
+            if scene.plate_drawn:
+                # Her basamak ayni tas zeminin bir alt seviyesini tasir.
+                surface.blit(surface, (x, y), (x, GROUND_Y, 18, INTERNAL_HEIGHT - y))
+                surface.fill(palette.color("ink"), (x, GROUND_Y, 18, y - GROUND_Y))
+                continue
             surface.fill(palette.color("stone_dark"),
                          (x, y, 20, INTERNAL_HEIGHT - y))
             surface.fill(palette.color("stone"), (x, y, 20, 1))
 
-    surface.fill(palette.color("ink_soft"),
-                 (0, GROUND_Y, INTERNAL_WIDTH, INTERNAL_HEIGHT - GROUND_Y))
-    surface.fill(palette.color("stone_dark"), (0, GROUND_Y, INTERNAL_WIDTH, 1))
+    if not scene.plate_drawn:
+        surface.fill(palette.color("ink_soft"),
+                     (0, GROUND_Y, INTERNAL_WIDTH, INTERNAL_HEIGHT - GROUND_Y))
+        surface.fill(palette.color("stone_dark"), (0, GROUND_Y, INTERNAL_WIDTH, 1))
 
 
 CINEMATIC_DURATION_HINT = int(6.0 * FPS)

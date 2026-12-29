@@ -97,7 +97,7 @@ class Chapter15Scene(PlayScene):
     chapter_number = 15
     chapter_name_key = "chapter.silence"
     postfx_grade = "deeper"   # derinlik kademesi (src/art/postfx.py)
-    ambience_preset = "cinder"   # derinden yukselen kor
+    ambience_preset = "dust"   # kozalardan süzülen toz
     dark_ambient = True    # docs/korku.md 5.1 - yalniz ve karanlikta
     # Gizlilik bolumu kendi havasini istiyor: dovus parcasi burada
     # yanlis soz soylerdi. `docs/ekonomi-uretim.md` zorlugu 4 veriyor.

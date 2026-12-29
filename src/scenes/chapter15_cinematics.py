@@ -112,22 +112,34 @@ class PassedCinematic(StagedScene):
         oyuncu icin bu bir zafer isareti; uyandiran icin bir
         hatirlatma. Ayni goruntu, iki anlam.
         """
-        surface.fill(palette.color("ink"))
-        for y in range(36, GROUND_Y, 13):
-            surface.fill(palette.color("stone_darkest"),
-                         (0, y, INTERNAL_WIDTH, 10))
-            for x in range((y // 13 % 2) * 16, INTERNAL_WIDTH, 32):
-                surface.fill(palette.color("ink_soft"), (x, y, 2, 10))
+        if not self.draw_plate(surface, "sleepers"):
+            surface.fill(palette.color("ink"))
+            for y in range(36, GROUND_Y, 13):
+                surface.fill(palette.color("stone_darkest"),
+                             (0, y, INTERNAL_WIDTH, 10))
+                for x in range((y // 13 % 2) * 16, INTERNAL_WIDTH, 32):
+                    surface.fill(palette.color("ink_soft"), (x, y, 2, 10))
 
         # Geride kalan koridor ve icindeki kambur siluetler.
-        surface.fill(palette.color("void"), (0, 96, 150, GROUND_Y - 96))
+        if not self.plate_drawn:
+            surface.fill(palette.color("void"), (0, 96, 150, GROUND_Y - 96))
         for index in range(3):
             x = 22 + index * 42
             breath = int(math.sin(self.frame * 0.03 + index) * 1.5)
-            surface.fill(palette.color("stone_darkest"),
-                         (x, GROUND_Y - 12 + breath, 20, 12))
+            if self.plate_drawn:
+                # Kambur sirt nefesle kalkar, golge yerde kalir.
+                top = GROUND_Y - 12 + breath
+                pygame.draw.ellipse(surface, palette.color("stone_darkest"),
+                                    (x, top, 20, GROUND_Y - top))
+                pygame.draw.ellipse(surface, palette.color("ink"),
+                                    (x + 1, top + 2, 20, GROUND_Y - top - 2))
+                pygame.draw.circle(surface, palette.color("ink"), (x + 19, GROUND_Y - 5), 4)
+            else:
+                surface.fill(palette.color("stone_darkest"),
+                             (x, GROUND_Y - 12 + breath, 20, 12))
 
-        surface.fill(palette.color("ink_soft"),
-                     (0, GROUND_Y, INTERNAL_WIDTH, INTERNAL_HEIGHT - GROUND_Y))
-        surface.fill(palette.color("stone_dark"),
-                     (0, GROUND_Y, INTERNAL_WIDTH, 1))
+        if not self.plate_drawn:
+            surface.fill(palette.color("ink_soft"),
+                         (0, GROUND_Y, INTERNAL_WIDTH, INTERNAL_HEIGHT - GROUND_Y))
+            surface.fill(palette.color("stone_dark"),
+                         (0, GROUND_Y, INTERNAL_WIDTH, 1))

@@ -28,6 +28,7 @@ import math
 
 import pygame
 
+from src.world import light_shaft
 from src.art import palette
 from src.art.glow import radial_glow
 from src.config import INTERNAL_HEIGHT, INTERNAL_WIDTH, TILE_SIZE
@@ -193,6 +194,10 @@ def draw(surface: pygame.Surface, offset, frame: int,
             _draw_house(surface, frame, x, base, width, height, dawn)
             _draw_inn_sign(surface, frame, x, base, width, height)
         elif kind == "well":
+            # Kuyu ağzına düşen ay ışığı. Köyün kendi tozu huzmeden de geçer.
+            light_shaft.draw(surface, (0, 0), x + width//2, 0, base-height,
+                             frame, tone="gold" if dawn else "stone_light",
+                             style="sky", budget=0)
             _draw_well(surface, frame, x, base, width, height)
         elif kind == "bellframe":
             _draw_bellframe(surface, x, base, width, height)
@@ -415,6 +420,8 @@ def draw_sky(surface: pygame.Surface, ox: float, frame: int,
         surface.blit(_dawn_sky, (0, 0))
         _draw_sun(surface, ox)
         _draw_hills(surface, ox, ("stone_dark", "stone_darkest"))
+        light_shaft.draw(surface, (0, 0), int(INTERNAL_WIDTH*SUN_X_RATIO - ox*.04),
+                         SUN_Y+SUN_RADIUS, 214, frame, tone="gold", style="sky", budget=0)
         return
     from src.world.cave_backdrop import load_plate
     ridge = load_plate("village_ridge")

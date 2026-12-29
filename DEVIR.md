@@ -7,7 +7,45 @@ Okuma sırası: **1) `CLAUDE.md`** (bağlayıcı kurallar — anayasa) → **2) 
 dosya** (nerede kaldık) → 3) gerekirse `docs/` altındaki ilgili tasarım
 belgesi.
 
-Son güncelleme: **29.12.2026** (r11: kadro AI, Paltolu Ardo varsayılan, B5 su + çevre, argo/romantik diyalog, Kalachev küfrü; sürüm **x** — exe, müziksiz; r10: görünüş seçimi — Rey 2, Ardo 3 tam set; karakter seçiminden sonra "Nasıl görünmek istersin?" + Ayarlar > KARAKTER; r9: Ardo paltoyla başlıyor — set Codex kotasını bekliyor; kıyafet sistemi iptal; r8: Faz 5 ayarları gerçekten işliyor — otomatik combo, hasar sayıları, arayüz boyutu, ipucu kartı, kol simgeleri; r7: AI kadro, bitirici yaldızı, ara kareler, arayüz ışıması; büyük geçiş — `docs/plan-buyuk-gecis.md`) · Ardeko Studios · Arda Güner
+Son güncelleme: **29.12.2026** (r12: çevre 2. tur, ışık huzmeleri, 23 ara sahne fonu; r11: kadro AI, Paltolu Ardo varsayılan, B5 su + çevre, argo/romantik diyalog, Kalachev küfrü; sürüm **x** — exe, müziksiz; r10: görünüş seçimi — Rey 2, Ardo 3 tam set; karakter seçiminden sonra "Nasıl görünmek istersin?" + Ayarlar > KARAKTER; r9: Ardo paltoyla başlıyor — set Codex kotasını bekliyor; kıyafet sistemi iptal; r8: Faz 5 ayarları gerçekten işliyor — otomatik combo, hasar sayıları, arayüz boyutu, ipucu kartı, kol simgeleri; r7: AI kadro, bitirici yaldızı, ara kareler, arayüz ışıması; büyük geçiş — `docs/plan-buyuk-gecis.md`) · Ardeko Studios · Arda Güner
+
+## 29.12.2026-r12 — Çevre 2. tur, ışık huzmeleri, ara sahne fonları
+
+Arda'nın istekleri, 29.12.2026:
+- *"Çevre grafiklerinin ikinci turu"*, *"Ara sahne arka planları ... evet"*.
+- B11'in ışık huzmesi için: *"şu ışık çok iyi. her yerde bu tarz yapamaz mıyız?"*
+- *"Kalachev'in küfürlerinde çeşitlilik. Gemini yapsın."*
+- *"Çürümüş Olan ... böyle iyi. kalsın."*
+
+**Çevre 2. tur (Codex F):**
+- `src/art/chapter_decor.py` (yeni): 15 bölüme kimlik panelleri.
+  - B3 mum nişleri, B4 raflar, B6 kapı ve zincir, B7 damlalar, B8 ateşli mağara resimleri, B9 çanlar.
+  - B10 mantar ve köprüler, B11 aynalar, B13 kafes ve fener, B14 nabız gibi atan mor kökler, B15 kozalar.
+  - B16 maden iskelesi, B17 dişliler, B18 mor ışıklı omurga.
+- Kare süresi düştü: B5 %34, B13 %22, B14 %13.
+- Kanıt: `build/testshots/cevre2/karsilastirma.png`. Test: `tests/test_chapter_decor.py`.
+
+**Işık huzmeleri:**
+- B11'in `light_shaft` çizimi genelleştirildi. 13 bölüme ve epiloga süs huzmesi kondu: ay ışığı, ızgara, çizgili pencere, yarık, sarnıç parıltısı, mor.
+- Her huzmenin tavanda bir kaynağı var. Oyunu etkilemiyorlar.
+- B11'in bulmaca ışığı piksel piksel aynı kaldı.
+- Test: `tests/test_chapter_shafts.py`.
+- Bu commit'te huzmeler bilerek soluk. Arda *"süs hüzmeleri parlak olsun"* dedi; parlatma bir sonraki işte (r13). Bulmaca ışığı o zaman başka bir yolla ayrılacak.
+
+**Ara sahne fonları (Codex G):**
+- 36 sinematik için 23 AI fon: `assets/backdrops/cinematic/`, kaynakları `assets/source/backdrops/cinematic/`.
+- Fon dosyası yoksa prosedürel çizime dönülüyor. Spec klasörü zaten özyinelemeli paketliyor.
+- Eski karanlık fonda görünmeyen kalıntılar fonlar gelince ortaya çıktı:
+  - B14'te ve B15'te siyah dikdörtgen.
+  - Benzer kalıntılar B2, B7, B12, B13, B17 ve Jet sahnelerinde.
+  - Hepsi düzeltildi; regresyon kontrolü eklendi.
+- Kanıt: `build/testshots/sinematik/karsilastirma.png`. Test: `tests/test_cinematic_backdrops.py`.
+
+**Kalachev:** Gemini küfürleri çeşitlendirdi (`build/gemini/kalachev_kufur2.md`). "amına koyayım" artık yalnız B18'deki son sözünde geçiyor; 6 satır değişti.
+
+**Önbellek kaydı:** Tam süitte `test_display` kırıktı. `chapter_decor`, `caches.invalidate_all`'a eklenmemişti; renk körü modu değişince paneller bayat kalırdı. Eklendi.
+
+**Tam süit 98/98.**
 
 ## 29.12.2026-r11 — Kadro, Paltolu Ardo, su ve çevre, argo diyalog
 

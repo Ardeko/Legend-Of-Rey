@@ -375,6 +375,7 @@ class StagedScene(StoryScene):
     # calismamisti. `DEVIR.md`'nin kendi dersi: *"yazilip hic
     # calistirilmayan kod hatasiz gorunur, hatasiz degildir."*
     use_camera: bool = True
+    plate_drawn: bool = False
     vignette: float = 0.0           # 0 = yok, 1 = en koyu
 
     # --- Kurulum ------------------------------------------------------------
@@ -510,6 +511,7 @@ class StagedScene(StoryScene):
         # geciyor. Gerekce portrelerdekiyle ayni: kod uretimi taban,
         # cizim ust. Dosya yoksa hicbir sey degismiyor, yani panelleri
         # tek tek eklemek mumkun - hepsini birden bitirmek gerekmiyor.
+        self.plate_drawn = False
         if not self._blit_panel_art(surface, panel):
             self.draw_stage_background(surface, panel, progress, offset)
         if self.motes is not None:
@@ -643,17 +645,19 @@ class StagedScene(StoryScene):
         amount = int(255 * max(0.0, min(1.0, self.vignette)))
         if amount <= 0:
             return
-        veil = pygame.Surface((INTERNAL_WIDTH, INTERNAL_HEIGHT))
-        veil.fill((amount, amount, amount))
-        # Ortadaki delik: ayni siddetteki haleyi veilden CIKARIYORUZ,
-        # yani merkez sifira iniyor ve oraya hic karartma uygulanmiyor.
+        # Iceri aktarilirken zaten karartilan fonlarda cikarma siyahlari
+        # eziyor. Ayni radyal maskeyle isigin bir oranini koru.
+        veil = pygame.Surface(surface.get_size()).convert()
+        shade = 255 - amount if self.plate_drawn else amount
+        veil.fill((shade,) * 3)
         radius = max(INTERNAL_WIDTH, INTERNAL_HEIGHT) // 2
-        hole = radial_glow(radius, (amount, amount, amount), peak=1.0)
+        hole = radial_glow(radius, (amount,) * 3, peak=1.0)
         veil.blit(hole, (INTERNAL_WIDTH // 2 - radius,
                          INTERNAL_HEIGHT // 2 - radius),
-                  special_flags=pygame.BLEND_RGB_SUB)
-        surface.blit(veil.convert(), (0, 0),
-                     special_flags=pygame.BLEND_RGB_SUB)
+                  special_flags=pygame.BLEND_RGB_ADD if self.plate_drawn
+                  else pygame.BLEND_RGB_SUB)
+        surface.blit(veil, (0, 0), special_flags=pygame.BLEND_RGB_MULT
+                     if self.plate_drawn else pygame.BLEND_RGB_SUB)
 
     def _draw_flash(self, surface: pygame.Surface) -> None:
         if self.flash_strength <= 0.01:
@@ -691,6 +695,27 @@ class StagedScene(StoryScene):
         if art is None:
             return False
         surface.blit(art, (0, 0))
+        return True
+
+    @staticmethod
+    def draw_pit(surface: pygame.Surface, left: int, right: int, top: int) -> None:
+        """Kirilan zeminde kenarlar girintili, doku derinde daha soluk."""
+        for y in range(top, surface.get_height(), 3):
+            depth = y - top
+            start = left + (depth * 7 % 11) // 2
+            end = right - (depth * 5 % 13) // 2
+            shade = min(110, 32 + depth)
+            surface.fill((shade,) * 3, (start, y, end - start, 3), pygame.BLEND_RGB_MULT)
+            surface.fill(palette.color("stone_darkest"), (start, y, 2, 3))
+
+    def draw_plate(self, surface: pygame.Surface, location: str) -> bool:
+        """Mekan fonu yoksa sahne kendi eski cizimini kullanir."""
+        from src.world.cave_backdrop import load_plate
+        plate = load_plate(f"cinematic/{location}")
+        self.plate_drawn = plate is not None
+        if plate is None:
+            return False
+        surface.blit(plate, (0, 0))
         return True
 
     def draw_stage_background(self, surface: pygame.Surface, panel: Panel,

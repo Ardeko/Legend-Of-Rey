@@ -124,7 +124,7 @@ class CampCinematic(_Chapter12Cinematic):
     def draw_stage_background(self, surface: pygame.Surface, panel: Panel,
                               progress: float,
                               offset: tuple[int, int]) -> None:
-        _draw_camp(surface, self.frame, panel.name)
+        _draw_camp(self, surface, panel.name)
 
 
 # --- Ara Sahne 2: "Mektup" ★ --------------------------------------------------
@@ -214,30 +214,34 @@ class LetterCinematic(_Chapter12Cinematic):
     def draw_stage_background(self, surface: pygame.Surface, panel: Panel,
                               progress: float,
                               offset: tuple[int, int]) -> None:
-        _draw_shaft_bottom(surface, self.frame, self.found, self.total)
+        _draw_shaft_bottom(self, surface, self.found, self.total)
 
 
 # --- Arka planlar --------------------------------------------------------------
-def _draw_camp(surface: pygame.Surface, frame: int, panel: str) -> None:
+def _draw_camp(scene: StagedScene, surface: pygame.Surface, panel: str) -> None:
     """Kuyu basi - kamp ve kuyunun agzi.
 
     Nesneler panele gore **sirayla** vurgulaniyor. Ucu ayni anda
     parlasaydi hicbiri okunmazdi; oyuncunun gozu tek bir seye gitmeli.
     """
-    surface.fill(palette.color("ink"))
-    for y in range(46, GROUND_Y, 13):
-        surface.fill(palette.color("stone_darkest"), (0, y, INTERNAL_WIDTH, 10))
-        for x in range((y // 13 % 2) * 14, INTERNAL_WIDTH, 28):
-            surface.fill(palette.color("ink_soft"), (x, y, 2, 10))
+    if not scene.draw_plate(surface, "camp"):
+        surface.fill(palette.color("ink"))
+        for y in range(46, GROUND_Y, 13):
+            surface.fill(palette.color("stone_darkest"), (0, y, INTERNAL_WIDTH, 10))
+            for x in range((y // 13 % 2) * 14, INTERNAL_WIDTH, 28):
+                surface.fill(palette.color("ink_soft"), (x, y, 2, 10))
 
     # Kuyu agzi - sagda, karanlik. Bolumun gidecegi yer.
-    surface.fill(palette.color("void"), (300, GROUND_Y - 6, 120, 40))
+    if scene.plate_drawn:
+        scene.draw_pit(surface, 300, 420, GROUND_Y - 6)
+    else:
+        surface.fill(palette.color("void"), (300, GROUND_Y - 6, 120, 40))
     surface.fill(palette.color("stone_dark"), (300, GROUND_Y - 8, 120, 3))
 
     hot = panel == "ates"
     # Sogumus ates: kul halkasi, ustunde zar zor bir kizillik.
     surface.fill(palette.color("stone_darkest"), (138, GROUND_Y - 5, 26, 5))
-    glow = (0.5 + 0.5 * math.sin(frame * 0.06)) * (1.0 if hot else 0.45)
+    glow = (0.5 + 0.5 * math.sin(scene.frame * 0.06)) * (1.0 if hot else 0.45)
     ember = tuple(int(c * glow) for c in palette.color("ember_dark"))
     surface.fill(ember, (146, GROUND_Y - 7, 9, 3))
 
@@ -253,12 +257,13 @@ def _draw_camp(surface: pygame.Surface, frame: int, panel: str) -> None:
                                                    GROUND_Y - 44))
     surface.fill(palette.color(rig), (324, GROUND_Y - 8, 72, 4))
 
-    surface.fill(palette.color("ink_soft"),
-                 (0, GROUND_Y, 300, INTERNAL_HEIGHT - GROUND_Y))
-    surface.fill(palette.color("stone_dark"), (0, GROUND_Y, 300, 1))
+    if not scene.plate_drawn:
+        surface.fill(palette.color("ink_soft"),
+                     (0, GROUND_Y, 300, INTERNAL_HEIGHT - GROUND_Y))
+        surface.fill(palette.color("stone_dark"), (0, GROUND_Y, 300, 1))
 
 
-def _draw_shaft_bottom(surface: pygame.Surface, frame: int, found: int,
+def _draw_shaft_bottom(scene: StagedScene, surface: pygame.Surface, found: int,
                        total: int) -> None:
     """Kuyunun dibi - ve **yukarida geride biraktigin sey.**
 
@@ -267,24 +272,26 @@ def _draw_shaft_bottom(surface: pygame.Surface, frame: int, found: int,
     okunuyor. Bulunmayanlar da orada, yalnizca sonuk - "kacirdiklarin
     da vardi" demenin sessiz yolu.
     """
-    surface.fill(palette.color("void"))
-    for y in range(0, GROUND_Y, 16):
-        depth = y / GROUND_Y
-        tone = tuple(int(c * (0.25 + 0.55 * depth))
-                     for c in palette.color("stone_darkest"))
-        surface.fill(tone, (0, y, INTERNAL_WIDTH, 13))
+    if not scene.draw_plate(surface, "well"):
+        surface.fill(palette.color("void"))
+        for y in range(0, GROUND_Y, 16):
+            depth = y / GROUND_Y
+            tone = tuple(int(c * (0.25 + 0.55 * depth))
+                         for c in palette.color("stone_darkest"))
+            surface.fill(tone, (0, y, INTERNAL_WIDTH, 13))
 
     # Yukari uzanan iz dizisi - kuyunun icinde geride kalanlar.
     for index in range(total):
         y = 30 + index * 22
         lit = index < found
-        pulse = 0.6 + 0.4 * math.sin(frame * 0.05 + index)
+        pulse = 0.6 + 0.4 * math.sin(scene.frame * 0.05 + index)
         base = palette.color("gold" if lit else "stone_dark")
         colour = tuple(int(c * (pulse if lit else 0.5)) for c in base)
         x = 120 if index % 2 == 0 else INTERNAL_WIDTH - 128
         surface.fill(colour, (x, y, 4, 4))
         surface.fill(colour, (x - 3, y + 5, 10, 1))
 
-    surface.fill(palette.color("ink_soft"),
-                 (0, GROUND_Y, INTERNAL_WIDTH, INTERNAL_HEIGHT - GROUND_Y))
-    surface.fill(palette.color("stone_dark"), (0, GROUND_Y, INTERNAL_WIDTH, 1))
+    if not scene.plate_drawn:
+        surface.fill(palette.color("ink_soft"),
+                     (0, GROUND_Y, INTERNAL_WIDTH, INTERNAL_HEIGHT - GROUND_Y))
+        surface.fill(palette.color("stone_dark"), (0, GROUND_Y, INTERNAL_WIDTH, 1))

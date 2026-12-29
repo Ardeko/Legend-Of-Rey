@@ -49,11 +49,12 @@ from __future__ import annotations
 
 import math
 import random
+from functools import lru_cache
 from pathlib import Path
 
 import pygame
 
-from src.art import palette
+from src.art import chapter_decor, palette
 from src.art.glow import radial_glow
 from src.config import INTERNAL_HEIGHT, INTERNAL_WIDTH, TILE_SIZE
 
@@ -137,6 +138,7 @@ def _profile(x: int, seed: int, base: int, amp: int) -> int:
     return int(value)
 
 
+@lru_cache(maxsize=4096)
 def _slab_edges(x: int, band: int, seed: int, base: int, amp: int,
                 stride: int, depth: int) -> tuple[int, int]:
     """Sonsuz kaya duvarinda bir dilimin iki dogal, dunya-sabit kenari."""
@@ -189,7 +191,7 @@ def draw(surface: pygame.Surface, offset: tuple[int, int],
     near = (round(ox * NEAR_PARALLAX), round(oy * NEAR_PARALLAX))
     plate = plate_for(chapter)
     if plate is not None:
-        _draw_biome(surface, plate, far, mid, near, (ox, oy), frame, depth)
+        _draw_biome(surface, plate, far, chapter, near, (ox, oy), frame, depth)
         return
     # Taban dolgu: ekranda bos karanlik kalmiyor - magarada gokyuzu yok.
     surface.fill(palette.color("abyss_dark"))
@@ -263,16 +265,13 @@ def load_plate(name: str) -> pygame.Surface | None:
 
 
 def _draw_biome(surface: pygame.Surface, plate: pygame.Surface,
-                far: tuple[int, int], mid: tuple[int, int],
+                far: tuple[int, int], chapter: int,
                 near: tuple[int, int], offset: tuple[int, int], frame: int,
                 depth: float) -> None:
     """Kimlik fonu uzak katmanda, yakin kaya dilimi ustunde.
 
-    Yalnizca YAKIN kaya dilimi (void) kaliyor: resim duz bir duvar,
-    derinligi onunden daha hizli kayan koyu moloz veriyor ve oteki
-    bolumlerle ayni dil korunuyor. Orta dilim (ink) resmin yarisini
-    kapatip yine "dag silueti" okunuyordu. Lav ve magma damarlari da
-    CIZILMIYOR - bolumu taniyamaz kilan seyin kendisi onlardi.
+    Kulelerde yatay moloz kuşağı çanları ve dişlileri keser.
+    Orada derinliği orta katmandaki kirişler ve zincirler verir.
     """
     width, height = plate.get_size()
     # Ekran boyu fon (yatay bolumler) dikeyde KAYMIYOR, kenara dayaniyor;
@@ -291,11 +290,14 @@ def _draw_biome(surface: pygame.Surface, plate: pygame.Surface,
             x += width
         y += height
     surface.blits(blits, doreturn=False)
-    _draw_layer(surface, near, palette.color("void"), 977,
-                NEAR_BASE, NEAR_AMP, NEAR_STRIDE, NEAR_DEPTH,
-                palette.color("ink"))
-    _draw_stalactites(surface, near)
-    _draw_fog(surface, offset, frame, depth)
+    chapter_decor.draw(surface, chapter, offset, frame)
+    if chapter not in chapter_decor.TOWERS:
+        _draw_layer(surface, near, palette.color("void"), 977,
+                    NEAR_BASE, NEAR_AMP, NEAR_STRIDE, NEAR_DEPTH,
+                    palette.color("ink"))
+        _draw_stalactites(surface, near)
+    _draw_fog(surface, offset, frame, depth, chapter)
+    chapter_decor.draw_near(surface, chapter, near)
     _draw_haze(surface, frame, depth)
 
 
@@ -424,6 +426,7 @@ _lava_texture: dict[str, pygame.Surface] = {}
 def clear_cache() -> None:
     # Palet degisince (renk korlugu) fon resmi de yeniden cevrilmeli.
     _plate_cache.clear()
+    chapter_decor.clear_cache()
     _lava_texture.clear()
     _fog_texture.clear()
 
@@ -477,9 +480,9 @@ def _fog(colour: str) -> pygame.Surface:
 
 
 def _draw_fog(surface: pygame.Surface, offset: tuple[int, int], frame: int,
-              depth: float) -> None:
+              depth: float, chapter: int = 0) -> None:
     """Iki sis seridi: farkli parallax ve suruklenme - derinlik hissi."""
-    texture = _fog(_fog_colour(depth))
+    texture = _fog("stone_light" if chapter == 10 else _fog_colour(depth))
     width = surface.get_width()
     ox, _ = offset
     for parallax, drift, y in FOG_LAYERS:

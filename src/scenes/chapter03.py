@@ -861,7 +861,7 @@ class Chapter03Scene(PlayScene):
             # yonunu tamamen yok etmez. Mor Alev sinematigi ayridir.
             lighting.render(surface, offset, LightState(), visibility=0.24)
         else:
-            lighting.render(surface, offset, self.light)
+            lighting.render(surface, offset, self.light, chapter=3)
 
     def _draw_purple_pedestal(self, surface: pygame.Surface, offset) -> None:
         if self.room != "mor_alev":

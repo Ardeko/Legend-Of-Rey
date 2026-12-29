@@ -108,19 +108,20 @@ class _Chapter16Cinematic(StagedScene):
                               progress: float,
                               offset: tuple[int, int]) -> None:
         """Zindanin dovus odasi - tas orgu, sutunlar, duvar mesaleleri."""
-        surface.fill(palette.color("ink"))
-        for y in range(28, GROUND_Y, 14):
-            surface.fill(palette.color("stone_dark"),
-                         (0, y, INTERNAL_WIDTH, 11))
-            for x in range((y // 14 % 2) * 18, INTERNAL_WIDTH, 36):
-                surface.fill(palette.color("stone_darkest"), (x, y, 2, 11))
+        if not self.draw_plate(surface, "mine"):
+            surface.fill(palette.color("ink"))
+            for y in range(28, GROUND_Y, 14):
+                surface.fill(palette.color("stone_dark"),
+                             (0, y, INTERNAL_WIDTH, 11))
+                for x in range((y // 14 % 2) * 18, INTERNAL_WIDTH, 36):
+                    surface.fill(palette.color("stone_darkest"), (x, y, 2, 11))
 
-        # Kirik sutunlar - derinlik icin, ikisi arkada birer siluet.
-        for x, height in ((44, 78), (410, 96)):
-            surface.fill(palette.color("stone_darkest"),
-                         (x, GROUND_Y - height, 18, height))
-            surface.fill(palette.color("stone"),
-                         (x, GROUND_Y - height, 2, height))
+            # Kirik sutunlar - derinlik icin, ikisi arkada birer siluet.
+            for x, height in ((44, 78), (410, 96)):
+                surface.fill(palette.color("stone_darkest"),
+                             (x, GROUND_Y - height, 18, height))
+                surface.fill(palette.color("stone"),
+                             (x, GROUND_Y - height, 2, height))
 
         # Mesaleler: sap ve alev. Isik **elle cizilmiyor** -
         # `add_light` zaten var ve dogru isi yapiyor. Ilk surumde alevin
@@ -138,10 +139,11 @@ class _Chapter16Cinematic(StagedScene):
             surface.fill(palette.color("ember_light"),
                          (x, y - 4 + flicker, 2, 2))
 
-        surface.fill(palette.color("stone_darkest"),
-                     (0, GROUND_Y, INTERNAL_WIDTH, INTERNAL_HEIGHT - GROUND_Y))
-        surface.fill(palette.color("stone"),
-                     (0, GROUND_Y, INTERNAL_WIDTH, 1))
+        if not self.plate_drawn:
+            surface.fill(palette.color("stone_darkest"),
+                         (0, GROUND_Y, INTERNAL_WIDTH, INTERNAL_HEIGHT - GROUND_Y))
+            surface.fill(palette.color("stone"),
+                         (0, GROUND_Y, INTERNAL_WIDTH, 1))
 
 
 # --- 1. Donus - "havali giris" ------------------------------------------------

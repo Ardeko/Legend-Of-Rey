@@ -129,6 +129,8 @@ class HeldDoorCinematic(StagedScene):
                               progress: float,
                               offset: tuple[int, int]) -> None:
         """Kulenin zirvesi: tas, ve ortada parmaklik."""
+        if self.draw_plate(surface, "gears"):
+            return
         surface.fill(palette.color("ink"))
         for y in range(24, GROUND_Y, 14):
             surface.fill(palette.color("stone_dark"),
@@ -156,8 +158,9 @@ class HeldDoorCinematic(StagedScene):
         height = INTERNAL_HEIGHT
 
         # Cerceve.
-        surface.fill(palette.color("stone_darkest"),
-                     (left, top, BARS_WIDTH, height))
+        if not self.plate_drawn:
+            surface.fill(palette.color("stone_darkest"),
+                         (left, top, BARS_WIDTH, height))
         # Dikey cubuklar - aralarindan arka plan goruluyor.
         for index in range(4):
             surface.fill(palette.color("ink"),

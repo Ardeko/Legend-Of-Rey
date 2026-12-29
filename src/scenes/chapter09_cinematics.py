@@ -123,7 +123,7 @@ class TrustCinematic(StagedScene):
     def draw_stage_background(self, surface: pygame.Surface, panel: Panel,
                               progress: float,
                               offset: tuple[int, int]) -> None:
-        _draw_tower(surface, self.frame)
+        _draw_tower(self, surface)
 
     def draw_stage_foreground(self, surface: pygame.Surface, panel: Panel,
                               progress: float,
@@ -150,31 +150,32 @@ class TrustCinematic(StagedScene):
         self.scenes.pop()
 
 
-def _draw_tower(surface: pygame.Surface, frame: int) -> None:
+def _draw_tower(scene: StagedScene, surface: pygame.Surface) -> None:
     """Kule ici - **dikey** bir mekan.
 
     Yatay bolumlerin arka planlarindan farki bilincli: burada goz
     yukari bakiyor. Duvarlar daralarak yukselirken tepede bir isik
     var - "gidilecek yer orasi" bilgisi mekandan geliyor.
     """
-    surface.fill(palette.color("ink"))
+    if not scene.draw_plate(surface, "bells"):
+        surface.fill(palette.color("ink"))
 
-    # Daralan duvarlar: perspektif, kule yukselirken kapaniyor.
-    wall = palette.color("stone_darkest")
-    edge = palette.color("stone_dark")
-    for y in range(0, INTERNAL_HEIGHT, 2):
-        inset = int((INTERNAL_HEIGHT - y) * 0.16)
-        surface.fill(wall, (0, y, 60 + inset, 2))
-        surface.fill(wall, (INTERNAL_WIDTH - 60 - inset, y,
-                            60 + inset, 2))
-        surface.fill(edge, (60 + inset - 1, y, 1, 2))
-        surface.fill(edge, (INTERNAL_WIDTH - 60 - inset, y, 1, 2))
+        # Daralan duvarlar: perspektif, kule yukselirken kapaniyor.
+        wall = palette.color("stone_darkest")
+        edge = palette.color("stone_dark")
+        for y in range(0, INTERNAL_HEIGHT, 2):
+            inset = int((INTERNAL_HEIGHT - y) * 0.16)
+            surface.fill(wall, (0, y, 60 + inset, 2))
+            surface.fill(wall, (INTERNAL_WIDTH - 60 - inset, y,
+                                60 + inset, 2))
+            surface.fill(edge, (60 + inset - 1, y, 1, 2))
+            surface.fill(edge, (INTERNAL_WIDTH - 60 - inset, y, 1, 2))
 
-    # Tepedeki isik - kulenin ustu.
-    for index in range(5):
-        width = 40 - index * 6
-        surface.fill(palette.color("stone_dark"),
-                     (INTERNAL_WIDTH // 2 - width // 2, index * 3, width, 3))
+        # Tepedeki isik - kulenin ustu.
+        for index in range(5):
+            width = 40 - index * 6
+            surface.fill(palette.color("stone_dark"),
+                         (INTERNAL_WIDTH // 2 - width // 2, index * 3, width, 3))
 
     # Ulasilamayan cikinti.
     surface.fill(palette.color("stone_dark"),
@@ -182,6 +183,7 @@ def _draw_tower(surface: pygame.Surface, frame: int) -> None:
     surface.fill(palette.color("stone"), (int(PLAYER_X) - 10, LEDGE_Y, 74, 1))
 
     # Zemin
-    surface.fill(palette.color("ink_soft"),
-                 (0, GROUND_Y, INTERNAL_WIDTH, INTERNAL_HEIGHT - GROUND_Y))
-    surface.fill(palette.color("stone_dark"), (0, GROUND_Y, INTERNAL_WIDTH, 1))
+    if not scene.plate_drawn:
+        surface.fill(palette.color("ink_soft"),
+                     (0, GROUND_Y, INTERNAL_WIDTH, INTERNAL_HEIGHT - GROUND_Y))
+        surface.fill(palette.color("stone_dark"), (0, GROUND_Y, INTERNAL_WIDTH, 1))

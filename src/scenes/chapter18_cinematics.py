@@ -66,6 +66,8 @@ class _Chapter18Cinematic(StagedScene):
     def draw_stage_background(self, surface: pygame.Surface, panel: Panel,
                               progress: float,
                               offset: tuple[int, int]) -> None:
+        if self.draw_plate(surface, "lair"):
+            return
         surface.fill(palette.color("ink"))
         # Kaya katmanlari - duz degil, dalgali. Orgu yok.
         #

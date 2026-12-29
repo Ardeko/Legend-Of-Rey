@@ -127,16 +127,18 @@ class JetReturnCinematic(StagedScene):
     def draw_stage_background(self, surface: pygame.Surface, panel: Panel,
                               progress: float,
                               offset: tuple[int, int]) -> None:
-        surface.fill(palette.color("abyss_dark"))
-        surface.fill(palette.color("stone_darkest"),
-                     (0, GROUND_Y, INTERNAL_WIDTH, INTERNAL_HEIGHT - GROUND_Y))
-        surface.fill(palette.color("stone"), (0, GROUND_Y, INTERNAL_WIDTH, 2))
-        for x in (42, 406):
-            surface.fill(palette.color("stone_dark"), (x, 30, 20, GROUND_Y - 30))
-            surface.fill(palette.color("stone"), (x - 3, 28, 26, 4))
-        for y in range(48, GROUND_Y, 32):
+        location = {4: "records", 9: "bells", 15: "sleepers"}[self.chapter]
+        if not self.draw_plate(surface, location):
+            surface.fill(palette.color("abyss_dark"))
             surface.fill(palette.color("stone_darkest"),
-                         (62, y, 344, 1))
+                         (0, GROUND_Y, INTERNAL_WIDTH, INTERNAL_HEIGHT - GROUND_Y))
+            surface.fill(palette.color("stone"), (0, GROUND_Y, INTERNAL_WIDTH, 2))
+            for x in (42, 406):
+                surface.fill(palette.color("stone_dark"), (x, 30, 20, GROUND_Y - 30))
+                surface.fill(palette.color("stone"), (x - 3, 28, 26, 4))
+            for y in range(48, GROUND_Y, 32):
+                surface.fill(palette.color("stone_darkest"),
+                             (62, y, 344, 1))
         if self.chapter == 9:
             self._draw_bells(surface)
         elif self.chapter == 15:
@@ -158,7 +160,8 @@ class JetReturnCinematic(StagedScene):
             surface.fill(palette.color("stone_light"), (x - 1, y + 22, 4, 4))
 
     def _draw_gate(self, surface: pygame.Surface) -> None:
-        surface.fill(palette.color("ink"), (64, 56, 54, GROUND_Y - 56))
+        if not self.plate_drawn:
+            surface.fill(palette.color("ink"), (64, 56, 54, GROUND_Y - 56))
         for x in range(67, 118, 10):
             surface.fill(palette.color("stone"), (x, 56, 3, GROUND_Y - 56))
         surface.fill(palette.color("stone_light"), (64, 108, 54, 3))

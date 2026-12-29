@@ -150,7 +150,7 @@ class SourceCinematic(_Chapter14Cinematic):
         # "cevap"tan sonra dipsiz bir agiz. Mekan degismiyor, oyuncunun
         # gordugu degisiyor.
         opened = panel.name in ("cevap", "geri", "yuz", "kabul")
-        _draw_deep(surface, self.frame, opened)
+        _draw_deep(self, surface, opened)
 
 
 # --- Ara Sahne 2: "Arena" -----------------------------------------------------
@@ -207,7 +207,7 @@ class ArenaCinematic(_Chapter14Cinematic):
     def draw_stage_background(self, surface: pygame.Surface, panel: Panel,
                               progress: float,
                               offset: tuple[int, int]) -> None:
-        _draw_deep(surface, self.frame, True)
+        _draw_deep(self, surface, True)
 
 
 # --- Ara Sahne 3: "Olmedi" ----------------------------------------------------
@@ -261,11 +261,33 @@ class AfterCinematic(_Chapter14Cinematic):
     def draw_stage_background(self, surface: pygame.Surface, panel: Panel,
                               progress: float,
                               offset: tuple[int, int]) -> None:
-        _draw_deep(surface, self.frame, True)
+        _draw_deep(self, surface, True)
 
 
 # --- Ortak arka plan -----------------------------------------------------------
-def _draw_deep(surface: pygame.Surface, frame: int, opened: bool) -> None:
+def _draw_rift(surface: pygame.Surface, frame: int) -> None:
+    """Koklerin arasinda catlayan tas. Dis katmanlar dokuyu korur."""
+    pulse = 0.5 + 0.5 * math.sin(frame * 0.045)
+    edge = tuple(int(c * pulse) for c in palette.color("violet_bright"))
+    # Yukseklik, orta eksen, yarim genislik. Agiz zeminde sonlanir.
+    profile = ((52, 383, 1), (74, 376, 7), (83, 379, 10),
+               (99, 370, 15), (108, 373, 23), (127, 365, 27),
+               (139, 370, 35), (160, 371, 41), (GROUND_Y, 375, 54))
+    for inset, strength in ((8, 185), (4, 166), (0, 136)):
+        left = [(x - width - inset, y) for y, x, width in profile]
+        right = [(x + width + inset, y) for y, x, width in profile]
+        # Her satirda ayni karartma: altindaki kaya tamamen silinmez.
+        for (x0, y0), (x1, y1), (r0, _), (r1, _) in zip(
+                left, left[1:], right, right[1:]):
+            for y in range(y0, y1):
+                x = x0 + (x1 - x0) * (y - y0) // (y1 - y0)
+                r = r0 + (r1 - r0) * (y - y0) // (y1 - y0)
+                surface.fill((strength,) * 3, (x, y, r - x, 1), pygame.BLEND_RGB_MULT)
+    pygame.draw.lines(surface, edge, False, left)
+    pygame.draw.lines(surface, edge, False, right)
+
+
+def _draw_deep(scene: StagedScene, surface: pygame.Surface, opened: bool) -> None:
     """Derin zindan - Katman 3'un mekani.
 
     Katman 1 curume (yesil, organik), Katman 2 demir (gri, insan
@@ -277,18 +299,25 @@ def _draw_deep(surface: pygame.Surface, frame: int, opened: bool) -> None:
     duvar, "cevap"tan sonra dipsiz bir agiz. Mekan degismiyor -
     oyuncunun gordugu degisiyor.
     """
-    surface.fill(palette.color("void"))
+    if not scene.draw_plate(surface, "source"):
+        surface.fill(palette.color("void"))
 
-    back = palette.color("stone_darkest")
-    for y in range(30, GROUND_Y, 12):
-        surface.fill(back, (0, y, INTERNAL_WIDTH, 9))
-        for x in range((y // 12 % 2) * 18, INTERNAL_WIDTH, 36):
-            surface.fill(palette.color("ink"), (x, y, 2, 9))
+        back = palette.color("stone_darkest")
+        for y in range(30, GROUND_Y, 12):
+            surface.fill(back, (0, y, INTERNAL_WIDTH, 9))
+            for x in range((y // 12 % 2) * 18, INTERNAL_WIDTH, 36):
+                surface.fill(palette.color("ink"), (x, y, 2, 9))
+
+    if scene.plate_drawn:
+        # Damarlar resimde var. Yalniz acilan yarik hareketli.
+        if opened:
+            _draw_rift(surface, scene.frame)
+        return
 
     # Tasin aralarindan sizan mor - Katman 3'un imzasi.
     for index in range(7):
         x = 34 + index * 62
-        wave = math.sin(frame * 0.03 + index * 1.1)
+        wave = math.sin(scene.frame * 0.03 + index * 1.1)
         glow = 0.35 + 0.35 * wave
         colour = tuple(int(c * glow) for c in palette.color("violet_dark"))
         surface.fill(colour, (x, 40 + index % 3 * 22, 2, 34))
@@ -297,7 +326,7 @@ def _draw_deep(surface: pygame.Surface, frame: int, opened: bool) -> None:
         # Dipsiz agiz. Kenarlari mor, ici hicbir sey.
         mouth = pygame.Rect(300, 52, 150, GROUND_Y - 52)
         surface.fill(palette.color("void"), mouth)
-        pulse = 0.5 + 0.5 * math.sin(frame * 0.045)
+        pulse = 0.5 + 0.5 * math.sin(scene.frame * 0.045)
         edge = tuple(int(c * pulse) for c in palette.color("violet_bright"))
         surface.fill(edge, (mouth.left, mouth.top, 2, mouth.height))
         surface.fill(edge, (mouth.right - 2, mouth.top, 2, mouth.height))

@@ -72,7 +72,8 @@ class _FiresideBase(StagedScene):
     def draw_stage_background(self, surface: pygame.Surface, panel: Panel,
                               progress: float,
                               offset: tuple[int, int]) -> None:
-        _draw_hollow(surface)
+        if not self.draw_plate(surface, "hollow"):
+            _draw_hollow(surface)
 
     def draw_stage_foreground(self, surface: pygame.Surface, panel: Panel,
                               progress: float,
@@ -245,7 +246,8 @@ class WhisperCinematic(_FiresideBase):
     def draw_stage_background(self, surface: pygame.Surface, panel: Panel,
                               progress: float,
                               offset: tuple[int, int]) -> None:
-        _draw_hollow(surface)          # ates yok - burasi baska bir oda
+        if not self.draw_plate(surface, "whisper"):
+            _draw_hollow(surface)          # ates yok - burasi baska bir oda
 
     def draw_stage_foreground(self, surface: pygame.Surface, panel: Panel,
                               progress: float,

@@ -121,7 +121,9 @@ class DescentCinematic(StagedScene):
     def draw_stage_background(self, surface: pygame.Surface, panel: Panel,
                               progress: float,
                               offset: tuple[int, int]) -> None:
-        surface.fill(palette.color("void"))
+        location = "shaft" if panel.name == "dusus" else "roots"
+        if not self.draw_plate(surface, location):
+            surface.fill(palette.color("void"))
         if panel.name == "dusus":
             self._draw_fall(surface, progress)
         elif panel.name == "carpma":
@@ -168,8 +170,9 @@ class DescentCinematic(StagedScene):
             lift = math.sin(t * math.pi) * height
             size = 2 if abs(t - 0.5) < 0.3 else 1
             surface.fill(tone, (x, int(ground_y - lift), size, size))
-        surface.fill(palette.color("stone_darkest"),
-                     (0, ground_y + 2, INTERNAL_WIDTH, INTERNAL_HEIGHT))
+        if not self.plate_drawn:
+            surface.fill(palette.color("stone_darkest"),
+                         (0, ground_y + 2, INTERNAL_WIDTH, INTERNAL_HEIGHT))
 
     def _draw_corridor(self, surface: pygame.Surface, progress: float) -> None:
         """Dehliz yavasca beliriyor - karanliktan sekil cikiyor."""
@@ -178,10 +181,14 @@ class DescentCinematic(StagedScene):
 
         # Tavan ve zemin disaridan iceri kapaniyor: dar bir dehliz hissi.
         margin = int((1.0 - reveal) * 40)
-        wall = palette.color("stone_darkest")
-        surface.fill(wall, (0, 0, INTERNAL_WIDTH, 30 + margin))
-        surface.fill(wall, (0, ground_y - margin, INTERNAL_WIDTH,
-                            INTERNAL_HEIGHT))
+        if self.plate_drawn:
+            # Gecit acilirken kaya dokusu ortulmez.
+            for y in (30, ground_y - margin):
+                surface.fill((90,) * 3, (0, y, INTERNAL_WIDTH, margin), pygame.BLEND_RGB_MULT)
+        else:
+            wall = palette.color("stone_darkest")
+            surface.fill(wall, (0, 0, INTERNAL_WIDTH, 30 + margin))
+            surface.fill(wall, (0, ground_y - margin, INTERNAL_WIDTH, INTERNAL_HEIGHT))
 
         # Yukaridan sizan tek isik huzmesi - geldigi yeri hatirlatiyor.
         beam = int(28 * reveal)

@@ -22,6 +22,7 @@ from src.art import bloom, palette, projectiles
 from src.art.ambience import Ambience
 from src.art.particles import ParticleField
 from src.combat import burn
+from src.world import light_shaft
 from src.world.quest_spots import QuestSpotField
 from src.world.vaults import VaultField
 from src.combat.attack_token import AttackTokenManager
@@ -160,9 +161,10 @@ class PlayScene(Scene):
         self.toast_frames = 0
         self.total_hits = 0
 
-        # B5'te en fazla dört tavan damlası, B15'te bir ritim damlası.
-        drip_slots = {5: 4, 15: 1}.get(self.chapter_number, 0)
-        self.particles = ParticleField(MAX_PARTICLES - drip_slots)
+        # Damlalar ve B11 bulmaca huzmesi için ayrılan sabit pay.
+        self._shaft_motes = 0
+        reserved_slots = {5: 4, 7: 4, 11: light_shaft.MOTE_COUNT, 15: 1}.get(self.chapter_number, 0)
+        self.particles = ParticleField(MAX_PARTICLES - reserved_slots)
         # Dusen altin (docs/ekonomi-uretim.md §1) - sahneye ait, global yok.
         self._loot_rng = random.Random()
         self.coins = CoinField(self._loot_rng)
@@ -2255,6 +2257,10 @@ class PlayScene(Scene):
 
     def _draw_level(self, surface: pygame.Surface, offset: tuple[int, int]) -> None:
         self.draw_background(surface, offset)
+        self._shaft_motes = light_shaft.draw_decor(
+            surface, offset, self.chapter_number, self.game.frame,
+            self.particles.capacity - self.particles.alive_count,
+            round(self.water.level) if self.water is not None else None)
         self.tilemap.draw(surface, offset)
         self.decals.draw(surface, offset)
         if self.merchant is not None:
@@ -2283,6 +2289,8 @@ class PlayScene(Scene):
             from src.world import water as water_draw
             water_draw.draw(surface, offset, self.water, self.tilemap,
                             self.player.body.feet, self.player.body.height)
+            if self.chapter_number == 5:
+                light_shaft.shimmer(surface, offset, round(self.water.level), self.water.frame)
         # Izleyen oyuncudan ONCE ciziliyor: hep uzakta, hep arkada.
         # One cizilseydi oyuncunun onune gecerdi ve "yaklasti" gibi
         # okunurdu - oysa hicbir zaman yaklasmiyor.
@@ -2300,7 +2308,8 @@ class PlayScene(Scene):
         # karartmasinin ALTINDA kaliyor - Yanki acikken hava da bulaniyor.
         if self.ambience is not None:
             # Damlalara da yer bırak. Öncelik dövüş parçacıklarında.
-            self.ambience.draw(surface, self.particles.capacity - self.particles.alive_count)
+            budget = self.particles.capacity - self.particles.alive_count - self._shaft_motes
+            self.ambience.draw(surface, max(0, budget))
 
         # Sira: once dunya kararir (bedel), sonra gizli seyler o karanligi
         # delerek cikar (kazanc). Ters sirada Yanki acilinca ekran

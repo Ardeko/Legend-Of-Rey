@@ -146,17 +146,28 @@ def _fit(rgb: np.ndarray, top: float, vertical: bool) -> np.ndarray:
 
 def convert(source: Path, name: str, darken: float, accents: tuple[str, ...],
             top: float, vertical: bool = False,
-            exclude: tuple[str, ...] = ()) -> Path:
+            exclude: tuple[str, ...] = (), *, cinematic: bool = False,
+            shift_y: int = 0) -> Path:
     ensure_display()
     surface = load(source)
     rgb, _alpha = to_arrays(surface)
     src_h, src_w = rgb.shape[:2]
-    small = _fit(rgb, top, vertical) * darken
+    # Sabit kadrajda kenarlar birlesmez, resim yatayda donmez.
+    if cinematic:
+        small = _area_resize(rgb, 480, PLATE_HEIGHT) * darken
+        # Oyuncunun sabit ayak satirina hizala, kadraj disinda kenari uzat.
+        rows = np.arange(PLATE_HEIGHT) - shift_y
+        small = small[rows.clip(0, PLATE_HEIGHT - 1)]
+    else:
+        small = _fit(rgb, top, vertical) * darken
 
     # `exclude`: kaynagin tonunu bozan taban rengi (B3 mahzen taslari
     # moss_darkest'e dusup yesile kayiyordu).
     base = tuple(n for n in BASE_COLOURS if n not in exclude)
-    names = base + tuple(a for a in accents if a in ACCENTS)
+    # Sabit sahnelerde gun dogumu ve sis icin ara tonlar da secilebilir.
+    allowed = ACCENTS + ("stone", "stone_light", "earth", "gold",
+                         "ember_light", "bone") if cinematic else ACCENTS
+    names = base + tuple(a for a in accents if a in allowed)
     mapped = _to_subset(small, names)
     alpha = np.full(mapped.shape[:2], 255, dtype=np.uint8)
     mapped, alpha, _changed = quantize_arrays(mapped, alpha)
@@ -191,7 +202,12 @@ def main() -> int:
                         help="dikey kirpma: 0 ust, 1 alt")
     parser.add_argument("--haric", default="",
                         help="virgulle: kullanilmayacak taban renkleri")
-    parser.add_argument("--dikey", action="store_true",
+    parser.add_argument("--kaydir", type=int, default=0,
+                        help="sinematikte dikey kaydirma (px, asagi pozitif)")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--sinematik", action="store_true",
+                      help="sabit kadraj, 480x270, dikissiz doseme yok")
+    mode.add_argument("--dikey", action="store_true",
                         help="kule bolumu: iki yonde dikissiz, 480 genis")
     args = parser.parse_args()
     if not args.source.exists():
@@ -200,7 +216,7 @@ def main() -> int:
     accents = tuple(a.strip() for a in args.vurgu.split(",") if a.strip())
     exclude = tuple(a.strip() for a in args.haric.split(",") if a.strip())
     convert(args.source, args.ad, args.karart, accents, args.ust, args.dikey,
-            exclude)
+            exclude, cinematic=args.sinematik, shift_y=args.kaydir)
     return 0
 
 

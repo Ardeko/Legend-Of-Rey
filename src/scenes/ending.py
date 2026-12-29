@@ -235,6 +235,8 @@ class DawnCinematic(StagedScene):
         karsidan geliyor - cikis o yonde ve oyuncu ilk kez asagi degil
         ileri bakiyor.
         """
+        if self.draw_plate(surface, "dawn"):
+            return
         surface.fill(palette.color("ink"))
         # Magara agzi: sagda genis bir aciklik, icinden isik doluyor.
         mouth_x = CENTRE_X + 74

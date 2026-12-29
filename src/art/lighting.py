@@ -22,7 +22,7 @@ from functools import lru_cache
 import numpy as np
 import pygame
 
-from src.art import palette
+from src.art import chapter_decor, palette
 from src.config import DARKNESS_SILHOUETTE_ALPHA
 from src.systems.light import LightState
 
@@ -32,6 +32,7 @@ _masks: dict[tuple[int, int], pygame.Surface] = {}
 
 def clear_cache() -> None:
     _hole.cache_clear()
+    _ambient_hole.cache_clear()
     _masks.clear()
 
 
@@ -57,8 +58,17 @@ def _hole(radius: int) -> pygame.Surface:
     return hole.convert_alpha()
 
 
+@lru_cache(maxsize=4)
+def _ambient_hole(radius: int) -> pygame.Surface:
+    # Uzak duvar mumları eldeki meşaleden çok daha sönük kalır.
+    hole = _hole(radius).copy().convert_alpha()
+    pygame.surfarray.pixels_alpha(hole)[:, :] //= 4
+    return hole
+
+
 def render(surface: pygame.Surface, offset: tuple[int, int],
-           light: LightState, visibility: float = DARKNESS_SILHOUETTE_ALPHA) -> None:
+           light: LightState, visibility: float = DARKNESS_SILHOUETTE_ALPHA,
+           *, chapter: int = 0) -> None:
     """Karanlik maskesini olusturup `surface` uzerine isler.
 
     B3 ve B13 kullanir. Kaynak yokken de karanlik uygulanir; oyuncu
@@ -76,6 +86,10 @@ def render(surface: pygame.Surface, offset: tuple[int, int],
     mask.fill((*palette.color(_DARK_NAME), dark_alpha))
 
     holes = []
+    if chapter in (3, 13):
+        for x, y, _, radius in chapter_decor.lights(chapter, offset):
+            holes.append((_ambient_hole(radius), (x-radius, y-radius), None,
+                          pygame.BLEND_RGBA_SUB))
     for source in light.all_sources():
         radius = int(source.radius)
         if radius <= 0:

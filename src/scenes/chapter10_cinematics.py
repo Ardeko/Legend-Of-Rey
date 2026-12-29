@@ -137,7 +137,8 @@ class PartingCinematic(_Chapter10Cinematic):
     def draw_stage_background(self, surface: pygame.Surface, panel: Panel,
                               progress: float,
                               offset: tuple[int, int]) -> None:
-        _draw_fork(surface, self.frame)
+        if not self.draw_plate(surface, "fork"):
+            _draw_fork(surface, self.frame)
 
 
 # --- Ara Sahne 2: "Yalan" ---------------------------------------------------
@@ -209,7 +210,8 @@ class LieCinematic(_Chapter10Cinematic):
     def draw_stage_background(self, surface: pygame.Surface, panel: Panel,
                               progress: float,
                               offset: tuple[int, int]) -> None:
-        _draw_fork(surface, self.frame, split=False)
+        if not self.draw_plate(surface, "trap"):
+            _draw_fork(surface, self.frame, split=False)
 
 
 # --- Ortak arka plan ---------------------------------------------------------

@@ -38,8 +38,8 @@ def invalidate_all() -> None:
     kalkarsa patlar. Ayrica cagri seyrek (yalnizca ayar degisiminde),
     yani import maliyeti onemsiz.
     """
-    from src.art import (animator, bloom, brightness, contact_shadow, decor, glow, lighting,
-                         portrait, postfx, projectiles, rimlight, tileset)
+    from src.art import (animator, bloom, brightness, chapter_decor, contact_shadow, decor, glow,
+                         lighting, portrait, postfx, projectiles, rimlight, tileset)
     from src.entities import candle_keeper
     from src.scenes import staging
     from src.ui import echo_view, text
@@ -48,6 +48,9 @@ def invalidate_all() -> None:
 
     animator.clear_cache()
     decor.clear_cache()
+    # Bolum kimligi panelleri (29.12.2026) palete bagli: renk korlugu
+    # modu degisince yeniden uretilmeli.
+    chapter_decor.clear_cache()
     quest_spots.clear_cache()
     vaults.clear_cache()
     tileset.clear_cache()

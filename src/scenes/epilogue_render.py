@@ -25,39 +25,16 @@ import pygame
 
 from src.art import palette
 from src.config import TILE_SIZE
+from src.world import light_shaft
 
 # --- Ip ----------------------------------------------------------------------
 ROPE_KNOT_STEP = 14
 
-_beam_cache: dict[tuple[int, int, int], pygame.Surface] = {}
-
-
 def draw_light_beam(surface: pygame.Surface, offset: tuple[int, int],
                     x0: int, x1: int, top_y: int, floor_y: int) -> None:
-    """Kuyunun agzindan inen gun isigi - asagi dogru genisleyen huzme.
-
-    Bir kez uretilip saklaniyor; her karede yalnizca blit.
-    """
-    ox, oy = offset
-    top_w = max(8, x1 - x0)
-    height = max(8, floor_y - top_y)
-    spread = 40
-    key = (top_w, height, spread)
-    beam = _beam_cache.get(key)
-    if beam is None:
-        beam = pygame.Surface((top_w + spread * 2, height), pygame.SRCALPHA)
-        for row in range(height):
-            ratio = row / height
-            half = top_w * 0.5 + spread * ratio
-            centre = (top_w + spread * 2) * 0.5
-            alpha = int(46 * (1.0 - ratio * 0.6))
-            beam.fill((*palette.color("gold"), alpha),
-                      (int(centre - half), row, int(half * 2), 1))
-            core = half * 0.45
-            beam.fill((*palette.color("bone"), alpha // 2),
-                      (int(centre - core), row, int(core * 2), 1))
-        _beam_cache[key] = beam
-    surface.blit(beam, (x0 - spread - ox, top_y - oy))
+    """Kuyu ağzında gün ışığı. Tozu sahnenin atmosfer katmanı taşır."""
+    light_shaft.draw(surface, offset, (x0+x1)//2, top_y, floor_y, 0,
+                     tone="gold", style="sky", budget=0)
 
 
 def draw_rope(surface: pygame.Surface, offset: tuple[int, int], x: int,

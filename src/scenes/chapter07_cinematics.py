@@ -182,9 +182,10 @@ class SealCinematic(_Chapter07Cinematic):
     def draw_stage_background(self, surface: pygame.Surface, panel: Panel,
                               progress: float,
                               offset: tuple[int, int]) -> None:
-        _draw_cavern(surface, self.frame)
+        if not self.draw_plate(surface, "rift"):
+            _draw_cavern(surface, self.frame)
         if panel.name != "yaklasma":
-            _draw_sealed_door(surface, self.frame)
+            _draw_sealed_door(surface, self.frame, self.plate_drawn)
 
     def on_finished(self) -> None:
         from src.scenes.chapter07 import Chapter07Scene
@@ -234,8 +235,9 @@ class GapCinematic(_Chapter07Cinematic):
     def draw_stage_background(self, surface: pygame.Surface, panel: Panel,
                               progress: float,
                               offset: tuple[int, int]) -> None:
-        _draw_cavern(surface, self.frame)
-        _draw_crack(surface, 286)
+        if not self.draw_plate(surface, "rift"):
+            _draw_cavern(surface, self.frame)
+        _draw_crack(surface, 286, self.plate_drawn)
 
     def on_finished(self) -> None:
         self.scenes.pop()
@@ -283,8 +285,9 @@ class AloneCinematic(_Chapter07Cinematic):
     def draw_stage_background(self, surface: pygame.Surface, panel: Panel,
                               progress: float,
                               offset: tuple[int, int]) -> None:
-        _draw_cavern(surface, self.frame)
-        _draw_crack(surface, 96)
+        if not self.draw_plate(surface, "rift"):
+            _draw_cavern(surface, self.frame)
+        _draw_crack(surface, 96, self.plate_drawn)
 
     def on_finished(self) -> None:
         self.scenes.pop()
@@ -368,8 +371,9 @@ class HandCinematic(_Chapter07Cinematic):
     def draw_stage_background(self, surface: pygame.Surface, panel: Panel,
                               progress: float,
                               offset: tuple[int, int]) -> None:
-        _draw_cavern(surface, self.frame)
-        _draw_chasm(surface)
+        if not self.draw_plate(surface, "rift"):
+            _draw_cavern(surface, self.frame)
+        _draw_chasm(surface, self.plate_drawn)
 
     def draw_stage_foreground(self, surface: pygame.Surface, panel: Panel,
                               progress: float,
@@ -450,7 +454,7 @@ def _draw_stalactites(surface: pygame.Surface) -> None:
         surface.fill(edge, (x - 1, 44, 1, length // 2))
 
 
-def _draw_sealed_door(surface: pygame.Surface, frame: int) -> None:
+def _draw_sealed_door(surface: pygame.Surface, frame: int, plated: bool) -> None:
     """Muhurlu kapi - Katman 2'nin ilk goruntusu.
 
     Muhur **mor**: Bolum 3'un Mor Alev'iyle ayni renk ailesi. Oyuncu o
@@ -458,10 +462,18 @@ def _draw_sealed_door(surface: pygame.Surface, frame: int) -> None:
     yerine var olani kullaniyoruz.
     """
     left = DOOR_X - DOOR_WIDTH // 2
-    surface.fill(palette.color("stone_darkest"),
-                 (left, DOOR_TOP, DOOR_WIDTH, GROUND_Y - DOOR_TOP))
-    surface.fill(palette.color("stone_dark"),
-                 (left + 2, DOOR_TOP + 2, DOOR_WIDTH - 4, GROUND_Y - DOOR_TOP - 2))
+    if plated:
+        # Muhur kayanin icine oyulmus kemerin ortasinda.
+        arch = pygame.Rect(left, DOOR_TOP, DOOR_WIDTH, GROUND_Y - DOOR_TOP)
+        for inset, tone in ((0, "stone_dark"), (3, "ink"), (5, "stone_darkest")):
+            pygame.draw.rect(surface, palette.color(tone), arch.inflate(-2 * inset, -2 * inset),
+                             width=2, border_top_left_radius=18, border_top_right_radius=18)
+        pygame.draw.circle(surface, palette.color("violet_dark"), arch.center, 14, 1)
+    else:
+        surface.fill(palette.color("stone_darkest"),
+                     (left, DOOR_TOP, DOOR_WIDTH, GROUND_Y - DOOR_TOP))
+        surface.fill(palette.color("stone_dark"),
+                     (left + 2, DOOR_TOP + 2, DOOR_WIDTH - 4, GROUND_Y - DOOR_TOP - 2))
     # Muhur halkasi: yavas doner, nefes alir.
     cx = DOOR_X
     cy = DOOR_TOP + (GROUND_Y - DOOR_TOP) // 2
@@ -475,11 +487,18 @@ def _draw_sealed_door(surface: pygame.Surface, frame: int) -> None:
     surface.fill(palette.color("violet"), (cx - 1, cy - 1, 3, 3))
 
 
-def _draw_crack(surface: pygame.Surface, x: int) -> None:
+def _draw_crack(surface: pygame.Surface, x: int, plated: bool) -> None:
     """Catlak - dar oldugu goruluyor."""
     top = GROUND_Y - 34
-    surface.fill(palette.color("stone_dark"), (x - 14, top - 40, 28, 74))
-    surface.fill(palette.color("stone_darkest"), (x - 12, top - 38, 24, 70))
+    if plated:
+        # Yarigin ust ucu kayada incelerek kaybolur.
+        points = [(x - 4, top - 37), (x + 3, top - 24), (x - 2, top - 16),
+                  (x + 5, top), (x - 5, top), (x - 6, top - 14), (x, top - 25)]
+        pygame.draw.polygon(surface, palette.color("void"), points)
+        pygame.draw.lines(surface, palette.color("stone_dark"), False, points[:4])
+    else:
+        surface.fill(palette.color("stone_dark"), (x - 14, top - 40, 28, 74))
+        surface.fill(palette.color("stone_darkest"), (x - 12, top - 38, 24, 70))
     surface.fill(palette.color("void"), (x - 5, top, 10, 34))
     # Kaya disleri: yarigin DAR oldugu goruluyor. Ilk surumde disler
     # arka planla ayni koyuluktaydi ve catlak duz bir siyah cubuk gibi
@@ -493,11 +512,14 @@ def _draw_crack(surface: pygame.Surface, x: int) -> None:
         surface.fill(palette.color("stone"), (x + 4, y, 1, 3))
 
 
-def _draw_chasm(surface: pygame.Surface) -> None:
+def _draw_chasm(surface: pygame.Surface, plated: bool = False) -> None:
     """Kirik zemin - ucurum ziplamayla gecilmez, goruluyor."""
     left, right = 208, 296
-    surface.fill(palette.color("void"), (left, GROUND_Y, right - left,
-                                         INTERNAL_HEIGHT - GROUND_Y))
+    if plated:
+        StagedScene.draw_pit(surface, left, right, GROUND_Y)
+    else:
+        surface.fill(palette.color("void"), (left, GROUND_Y, right - left,
+                                             INTERNAL_HEIGHT - GROUND_Y))
     # Kenarlarda kirik tas dişleri.
     for index in range(5):
         surface.fill(palette.color("stone_darkest"),
